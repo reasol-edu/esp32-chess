@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <string>
+#include <vector>
 #include "ui_game.h"
 #include "ui_config.h"
 #include "ppa_fx.h"
@@ -38,10 +39,10 @@ struct SimHost : GameHost {
     SimHost() { core.setStore(&sim_store); }
     bool dirty = false, cpu_pending = false;
     void post_new(const NewGameOpts &o) override { core.newGame(o); loaded(); dirty = true; cpu_pending = core.cpuMayMove(); }
-    void post_resign(bool w) override { if (core.snap().net) { order(NetSide::HOST, NetOrder::RESIGN); return; } core.resign(w); dirty = true; }
+    void post_resign(bool w) override { if (core.snap().net) { order(gv.board ? NetSide::GUEST : NetSide::HOST, NetOrder::RESIGN); return; } core.resign(w); dirty = true; }
     void load(const char *fen, bool w, int l) { core.loadFen(fen, w, l); dirty = true; cpu_pending = core.cpuMayMove(); }
-    void post_human_move(const ce::Move &m) override { if (core.snap().net) { order(NetSide::HOST, NetOrder::MOVE, m); return; } if (core.humanMove(m)) { dirty = true; cpu_pending = core.cpuMayMove(); } }
-    void post_undo() override { if (core.snap().net) { order(NetSide::HOST, NetOrder::UNDO_ASK); return; } if (core.undo()) { dirty = true; cpu_pending = core.cpuMayMove(); } }
+    void post_human_move(const ce::Move &m) override { if (core.snap().net) { order(gv.board ? NetSide::GUEST : NetSide::HOST, NetOrder::MOVE, m); return; } if (core.humanMove(m)) { dirty = true; cpu_pending = core.cpuMayMove(); } }
+    void post_undo() override { if (core.snap().net) { order(gv.board ? NetSide::GUEST : NetSide::HOST, NetOrder::UNDO_ASK); return; } if (core.undo()) { dirty = true; cpu_pending = core.cpuMayMove(); } }
     void post_hint() override { if (core.hint()) dirty = true; }
     void post_confirm() override { if (core.confirm()) { dirty = true; cpu_pending = core.cpuMayMove(); } }
     void post_save(int s) override { core.saveSlot(s); dirty = true; }
@@ -59,8 +60,26 @@ struct SimHost : GameHost {
     void net_wait() override { loaded(); dirty = true; }
     void net_close() override { net_s.close(); dirty = true; }
     void net_answer(bool yes) override { step(net_s.answer(yes, g_now)); }
-    void net_order(NetOrder o) override { order(NetSide::HOST, o); }
-    NetView net() override { return net_view(net_s, offer, core.snap()); }
+    void net_order(NetOrder o) override { order(gv.board ? NetSide::GUEST : NetSide::HOST, o); }
+    NetView net() override {
+        static Snapshot s; NetView v;
+        if (gv.board && remote(s, v)) { v.linked = gv.state == GuestState::PLAYING; if (gv.state == GuestState::ENDED) v.phase = NetPhase::OFF; return v; }
+        return net_view(net_s, offer, core.snap()); }
+    // Jugar en otra pantalla: la partida la lleva `core` como si fuera la del otro, y la UI ve lo que llegaría por la red
+    GuestView gv;
+    std::vector<FoundGame> games;
+    void find_games(bool) override {}
+    int found_games(FoundGame *o, int max) override { int n = 0; for (auto &g : games) if (n < max) o[n++] = g; return n; }
+    void find_add(uint32_t ip) override { FoundGame f; f.ip = ip; games.push_back(f); }
+    void guest_join(uint32_t, uint16_t, const char *) override { gv.state = GuestState::ASKING; strcpy(gv.host, "Marta"); }
+    void guest_leave() override { gv = GuestView(); dirty = true; }
+    GuestView guest() override { return gv; }
+    bool remote(Snapshot &s, NetView &v) {
+        static GameView w; char j[PLAYER_MAX]; bool run;
+        view_from(w, core.snap()); w.net = net_view(net_s, offer, core.snap()); w.clock = core.clock(); w.clockRunning = core.clockRunning();
+        for (int i = 0; i < w.plies; i++) ce::historyMove(i, w.moves[i]);
+        return parse_player(j, player_json(w, j, sizeof j), s, v, run);
+    }
     void ask(const char *name) { net_s.join(name, 1, g_now, key); net_s.link(key, true, g_now); }
     void clock(ClockState &c, bool &running) override { c = core.clock(); running = core.clockRunning(); }
     void pause_clock(bool on) override { if (!core.snap().net) core.clockPause(on); }
@@ -69,6 +88,7 @@ struct SimHost : GameHost {
     bool poll(Snapshot &out) override {
         if (core.snap().net) core.clockPause(!net_s.linked());
         if (core.clockTick(g_now)) dirty = true;
+        if (dirty && gv.board) { NetView v; dirty = false; return remote(out, v); }
         if (dirty) { dirty = false; out = core.snap(); return true; }
         if (cpu_pending) { cpu_pending = false; core.cpuMove(); out = core.snap(); return true; }
         return false;
@@ -269,6 +289,31 @@ int main(int argc, char **argv) {
         else if (has("_slot")) { ui_game_debug_tap("slots"); run(100); ui_game_debug_tap("save:0"); run(300); }
         else if (has("_load")) { ui_game_debug_tap("slots"); ui_game_debug_tap("save:0"); run(300); ui_game_debug_tap("load:0"); ui_game_debug_tap("load:0"); run(600); }
         else if (has("_other")) { ui_game_debug_tap("mode:1"); ui_game_debug_tap("play"); run(600); }   // empezar otra cierra la de red
+    }
+    else if (scene.rfind("cfg_net_guest", 0) == 0) {
+        auto has = [&](const char *x) { return scene.find(x) != std::string::npos; };
+        cfg.s.playOn = true; run(2000);
+        ui_game_debug_tap("mode:3"); ui_game_debug_tap("name:0:Ana"); run(200);
+        click(200, 510); run(400);                                          // «Buscar partidas»
+        if (has("_empty")) { save(out); return 0; }
+        auto add = [&](uint32_t ip, const char *who, int api, int net, bool white, int min, bool fresh) { FoundGame f; f.ip = ip; f.answered = true; f.hello.api = api; f.hello.play = true; f.hello.net = net; f.hello.hostWhite = white; f.hello.minutes = min; f.hello.fresh = fresh; strcpy(f.hello.host, who); host.games.push_back(f); };
+        add(0xC0A80133, "Marta", 1, 1, true, 5, true); add(0xC0A80134, "Hugo", 1, 2, true, 0, true); add(0xC0A80135, "", 2, 0, true, 0, true); add(0xC0A80136, "Biblioteca", 1, 1, false, 0, false);
+        run(400);
+        if (has("_list")) { save(out); return 0; }
+        if (has("_addr")) { click(700, 517); run(200); for (const char *k = "77"; *k; k++) click(340, 445); run(200); save(out); return 0; }
+        click(500, 160); run(300);
+        if (has("_ask")) { save(out); return 0; }
+        if (has("_no")) { host.gv.state = GuestState::ENDED; host.gv.end = GuestEnd::REFUSED; run(300); save(out); return 0; }
+        strcpy(host.offer.name1, "Marta"); host.offer.clockMin = 5; host.net_s.open(true); host.ask("Ana"); host.step(host.net_s.answer(true, g_now));
+        host.gv.state = GuestState::PLAYING; host.gv.board = true; run(500);
+        auto far = [&](const char *a, const char *b) { host.order(NetSide::HOST, NetOrder::MOVE, ce::Move{(int8_t)sq(a), (int8_t)sq(b), 0}); run(900); };
+        far("e2", "e4"); play("e7", "e5"); far("g1", "f3");
+        if (has("_sel")) tap("b8");
+        else if (has("_undo")) { host.order(NetSide::HOST, NetOrder::UNDO_ASK); run(300); }
+        else if (has("_lost")) { host.gv.state = GuestState::LOST; run(400); }
+        else if (has("_end")) { host.gv.state = GuestState::ENDED; host.gv.end = GuestEnd::CLOSED; run(400); }
+        else if (has("_leave")) { click(952, 298); run(100); if (has("_leave2")) { click(952, 298); run(500); } }
+        else if (has("_win")) { host.order(NetSide::HOST, NetOrder::RESIGN); run(600); }
     }
     else if (scene == "resume" || scene == "resume_two") {          // pregunta al encender
     } else if (scene == "resume_go" || scene == "resume_two_go") { click(674, 425); run(1500);

@@ -2,7 +2,7 @@
 #pragma once
 #include <lvgl.h>
 #include "game_core.h"
-#include "net_game.h"
+#include "net_guest.h"
 
 // Puente con el motor de partida. En el dispositivo lo implementa GameService (tarea propia);
 // en el simulador y en los tests, un host síncrono sobre GameCore.
@@ -29,6 +29,14 @@ struct GameHost {
     virtual void net_answer(bool yes) = 0;             // a quien pide sitio
     virtual void net_order(NetOrder o) = 0;            // UNDO_YES, UNDO_NO o REMATCH, sobre la posición actual
     virtual NetView net() = 0;
+    // Jugar en otra pantalla. Mientras se está en su partida (guest().board), poll(), net() y clock() cuentan la de allí, las órdenes van
+    // allí y la de aquí no se toca. En net(), HOST es siempre este lado.
+    virtual void find_games(bool on) = 0;
+    virtual int found_games(FoundGame *out, int max) = 0;
+    virtual void find_add(uint32_t ip) = 0;                        // una dirección escrita a mano
+    virtual void guest_join(uint32_t ip, uint16_t port, const char *name) = 0;
+    virtual void guest_leave() = 0;
+    virtual GuestView guest() = 0;
     // Copia el último snapshot publicado si es nuevo (distinto seq) y devuelve true.
     virtual bool poll(Snapshot &out) = 0;
 };
@@ -38,4 +46,4 @@ void ui_game_create(lv_obj_t *screen, GameHost *host);
 // Solo simulador/tests: acciones sintéticas.
 void ui_game_debug_tap_square(int sq);
 void ui_game_debug_open_new_dialog();
-void ui_game_debug_tap(const char *what);  // "undo" | "hint" | "new" | "play" | "lvl:N" | "white" | "black" | "coach" | "adapt" | "mode:1|2|3" | "name:N:texto" | "edit:N" | "resign:N" | "slots" | "save:N" | "load:N" | "del:N" | "promo:q|r|b|n" | "resume" | "other" | "config" | "vale" | "no" | "invite" | "waitbtn"
+void ui_game_debug_tap(const char *what);  // "undo" | "hint" | "new" | "play" | "lvl:N" | "white" | "black" | "coach" | "adapt" | "mode:1|2|3" | "name:N:texto" | "edit:N" | "resign:N" | "slots" | "save:N" | "load:N" | "del:N" | "promo:q|r|b|n" | "resume" | "other" | "config" | "vale" | "no" | "find" | "addr" | "invite" | "waitbtn"

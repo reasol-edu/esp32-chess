@@ -129,7 +129,7 @@ esp_err_t WebServer::on_hello(httpd_req_t *r) {
     HelloInfo h;
     { Lock l(w->mu_); h.live = w->live_; h.code = pin_required(w->code_); h.play = w->play_; }
     char b[HELLO_MAX];
-    return reply(r, b, hello_json(h, w->feed_->net(), b, sizeof b));
+    return reply(r, b, hello_json(h, w->feed_->own_net(), b, sizeof b));
 }
 
 // Cuerpo de una orden. Rechaza las que manda una página ajena: el navegador no deja poner X-Ajedrez desde otro sitio, ni mentir en Origin.
@@ -252,7 +252,7 @@ void WebServer::accept() {
     Viewer n;
     while (xQueueReceive(new_, &n, 0) == pdTRUE) {
         if (n.key[0]) {
-            if (accepting_ && send(n, HEAD, sizeof HEAD - 1)) accept_player(n); else drop(n);
+            if (accepting_ && play_ && send(n, HEAD, sizeof HEAD - 1)) accept_player(n); else drop(n);
             continue;
         }
         Viewer *slot = nullptr;
@@ -270,7 +270,7 @@ void WebServer::refresh() {
     bool changed = feed_->view(seen_, *view_) || !msgLen_;
     ClockState c;
     bool run;
-    feed_->clock(c, run);
+    feed_->own_clock(c, run);
     const ClockState &o = view_->clock;
     uint32_t now = millis();
     if (c.minutes != o.minutes || run != view_->clockRunning) changed = true;
@@ -362,6 +362,7 @@ void WebServer::run() {
         }
         if (newCode) drop_all(v_, MAX_VIEWERS);   // al volver se les pide el nuevo
         if (!live && count_) { send_all("event:off\ndata:\n\n", 17); drop_all(v_, MAX_VIEWERS); }
+        if (!play_) for (Viewer &v : player_) close_player(v, "event:off\ndata:\n\n");   // conserva el sitio, por si se vuelve a permitir
         refresh();
         accept();
         if (millis() - beatAt_ > BEAT_MS) { beatAt_ = millis(); send_all("event:p\ndata:\n\n", 15); for (Viewer &v : player_) if (v.req && !send(v, "event:p\ndata:\n\n", 15)) close_player(v, nullptr); }

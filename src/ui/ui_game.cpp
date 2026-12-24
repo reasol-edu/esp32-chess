@@ -1,6 +1,8 @@
 #include "ui_game.h"
 #include "ui_avatar.h"
 #include "ui_config.h"
+#include "ip_logic.h"
+#include "version.h"
 #include "pieces.h"
 #include "ppa_fx.h"
 #include <stdio.h>
@@ -47,7 +49,7 @@ static Avatar avatar;
 static int avatar_level = -1;
 static lv_obj_t *tray_cont;
 static lv_obj_t *btn_undo, *btn_hint, *btn_new, *btn_slots;
-static lv_obj_t *dlg_new, *dlg_promo, *dlg_slots, *dlg_resume, *dlg_wait, *dlg_ask, *banner;
+static lv_obj_t *dlg_new, *dlg_promo, *dlg_slots, *dlg_resume, *dlg_wait, *dlg_ask, *dlg_find, *dlg_addr, *dlg_call, *banner;
 static lv_obj_t *res_av, *res_name, *res_detail;
 static bool resume_offer;                   // hay una partida interrumpida que ofrecer (solo al arrancar)
 static lv_obj_t *slot_name[SAVE_SLOTS], *slot_detail[SAVE_SLOTS], *slot_av[SAVE_SLOTS], *slot_btn[SAVE_SLOTS][3], *slot_toast;
@@ -76,20 +78,22 @@ static bool s_rot;                          // dos jugadores cara a cara: lo del
 static bool dlg_face = true, game_face = true;   // elegido en el diálogo / de la partida en curso (false = se pasan el aparato)
 struct SidePanel { lv_obj_t *root, *dot, *name, *status, *tray, *resign, *note; };
 static SidePanel side[2];                   // 0 = blancas (abajo), 1 = negras (arriba, girado 180°)
-static lv_obj_t *mid_strip, *mid_undo, *status_pill, *banner2;
+static lv_obj_t *mid_strip, *mid_undo, *mid_slots, *mid_new, *status_pill, *banner2;
 static int resign_armed = -1;
 static lv_timer_t *resign_timer;
 
 // Partida en red: usa los mismos paneles, con el de quien juega aquí siempre abajo
 static bool s_net;                          // la partida que se ve es en red
 static NetView nv;                          // cómo está la conexión con el otro
+static GuestView gv;                        // y, si se juega en otra pantalla, cómo va eso (gv.board)
+static bool find_show;                      // enseñar la lista de partidas de otras pantallas
 static bool wait_show;                      // enseñar la ventana con el QR
 static int own() { return snap.humanWhite ? 0 : 1; }   // panel de quien juega aquí (en red)
 
 // Diálogo de nueva partida: modo, nombres y editor de nombres con teclado
 static bool dlg_two, dlg_net;              // ninguno de los dos: contra la máquina
 static char dlg_n1[NAME_LEN], dlg_n2[NAME_LEN];
-static lv_obj_t *grp_one, *grp_two, *grp_net, *mode_btn[3], *play_btn, *net_name_btn, *net_col_btn[2], *net_clock_btn, *net_cfg_btn, *net_hint, *name_btn_1p, *name_btn_2p[2];
+static lv_obj_t *grp_one, *grp_two, *grp_net, *mode_btn[3], *play_btn, *net_name_btn, *net_col_btn[2], *net_clock_btn, *net_cfg_btn, *net_find_btn, *net_hint, *name_btn_1p, *name_btn_2p[2];
 static lv_obj_t *dlg_name, *name_ta, *name_title, *name_kb;
 static int name_target;
 static bool kb_upper = true;
@@ -328,7 +332,7 @@ static void build_avatar(int level) {
     lv_label_set_text(name_lbl, lv.name);
 }
 
-static bool human_turn() { return have_snap && !snap.over && !snap.awaiting && ((snap.twoPlayer && !snap.net) || snap.whiteToMove == snap.humanWhite) && (!snap.net || nv.phase == NetPhase::PLAYING); }
+static bool human_turn() { return have_snap && !snap.over && !snap.awaiting && ((snap.twoPlayer && !snap.net) || snap.whiteToMove == snap.humanWhite) && (!snap.net || (nv.phase == NetPhase::PLAYING && (!gv.board || nv.linked))); }
 static bool game_over() { return have_snap && snap.over; }
 // Nombre mostrado de cada bando en dos jugadores
 static const char *pname(int i) {
@@ -338,7 +342,8 @@ static const char *pname(int i) {
 static bool dialogs_closed() {
     return !cfg_open && lv_obj_has_flag(dlg_new, LV_OBJ_FLAG_HIDDEN) && lv_obj_has_flag(dlg_promo, LV_OBJ_FLAG_HIDDEN) &&
            lv_obj_has_flag(dlg_slots, LV_OBJ_FLAG_HIDDEN) && lv_obj_has_flag(dlg_resume, LV_OBJ_FLAG_HIDDEN) && lv_obj_has_flag(dlg_name, LV_OBJ_FLAG_HIDDEN) &&
-           lv_obj_has_flag(dlg_wait, LV_OBJ_FLAG_HIDDEN) && lv_obj_has_flag(dlg_ask, LV_OBJ_FLAG_HIDDEN);
+           lv_obj_has_flag(dlg_wait, LV_OBJ_FLAG_HIDDEN) && lv_obj_has_flag(dlg_ask, LV_OBJ_FLAG_HIDDEN) &&
+           lv_obj_has_flag(dlg_find, LV_OBJ_FLAG_HIDDEN) && lv_obj_has_flag(dlg_call, LV_OBJ_FLAG_HIDDEN);
 }
 // Girando detrás de un diálogo obligaría a repintar la pantalla entera (unos 130 ms en la placa) sin parar
 static void show_spinner() {
@@ -388,10 +393,12 @@ static void update_clock_ui() {
 }
 
 static void net_paint();
+static void paint_find();
 static void clock_tick(lv_timer_t *) {
     host->pause_clock(!dialogs_closed());
     if (!lv_obj_has_flag(dlg_wait, LV_OBJ_FLAG_HIDDEN) || (cfg_open ? false : nv.asking && lv_obj_has_flag(dlg_ask, LV_OBJ_FLAG_HIDDEN))) net_paint();
     if (have_snap && !wait_new) update_clock_ui();
+    if (find_show) paint_find();
 }
 
 
@@ -531,12 +538,14 @@ static void update_buttons() {
     if (s_two) {  // dos jugadores: deshacer (cualquiera) y rendirse (cada uno)
         if (s_net) {
             const int me = own();
-            bool on = nv.phase == NetPhase::PLAYING, mine = snap.whiteToMove == snap.humanWhite;
+            bool on = nv.phase == NetPhase::PLAYING && (!gv.board || nv.linked), mine = snap.whiteToMove == snap.humanWhite;
             set_enabled(mid_undo, dlg_closed && on && snap.plies >= (mine ? 2 : 1) && nv.undoAsker == NetSide::NONE && nv.undoRefused != NetSide::HOST);
             set_enabled(side[me].resign, dlg_closed && on && (snap.over ? !nv.rematch[0] : snap.plies > 0));
             set_enabled(side[1 - me].resign, dlg_closed);
+            set_enabled(mid_slots, !gv.board);   // la guarda quien la ofreció
             return;
         }
+        set_enabled(mid_slots, true);
         set_enabled(mid_undo, dlg_closed && snap.canUndo);
         for (int i = 0; i < 2; i++) set_enabled(side[i].resign, dlg_closed && !snap.over && snap.plies > 0);
         return;
@@ -763,7 +772,8 @@ static void start_game() {
     host->stop_search();
 }
 
-static void on_new(lv_event_t *) { open_new_dialog(); }   // sin cortar a la CPU: se puede volver a la partida
+static bool leave_action();
+static void on_new(lv_event_t *) { if (!leave_action()) open_new_dialog(); }   // sin cortar a la CPU: se puede volver a la partida
 static void on_undo(lv_event_t *) {
     if (s_net) { host->post_undo(); return; }   // solo pide permiso
     if (!snap.canUndo || !(human_turn() || snap.awaiting || game_over())) return;
@@ -1059,6 +1069,7 @@ static void build_name_dialog() {
 }
 
 // ── Dos jugadores: un panel por jugador (el de arriba, girado 180°) ──────
+static const int ARM_LEAVE = 2;             // resign_armed: 0 y 1, la rendición de cada bando; 2, salir de la partida de otra pantalla
 static void resign_labels() {
     for (int i = 0; i < 2; i++) {
         const char *t = resign_armed == i ? "¿Seguro?" : "Rendirse";
@@ -1072,11 +1083,12 @@ static void resign_labels() {
     }
 }
 static void disarm_resign() {
+    if (resign_armed == ARM_LEAVE) set_btn_text(mid_new, "Salir");
     resign_armed = -1;
     if (resign_timer) { lv_timer_delete(resign_timer); resign_timer = nullptr; }
     resign_labels();
 }
-static void resign_timeout(lv_timer_t *) { resign_timer = nullptr; resign_armed = -1; resign_labels(); }
+static void resign_timeout(lv_timer_t *) { resign_timer = nullptr; disarm_resign(); }
 static void net_invite();
 static void resign_action(int i) {
     if (s_net && i != own()) { net_invite(); return; }
@@ -1092,6 +1104,23 @@ static void resign_action(int i) {
     }
     disarm_resign();
     host->post_resign(i == 0);
+}
+// «Nueva» es «Salir» mientras se juega en otra pantalla. false si no es el caso.
+static bool leave_action() {
+    if (!gv.board) return false;
+    if (gv.state != GuestState::ENDED && !snap.over && resign_armed != ARM_LEAVE) {   // primer toque: pedir confirmación
+        disarm_resign();
+        resign_armed = ARM_LEAVE;
+        resign_timer = lv_timer_create(resign_timeout, 3000, nullptr);
+        lv_timer_set_repeat_count(resign_timer, 1);
+        set_btn_text(mid_new, "¿Sí?");
+        return true;
+    }
+    disarm_resign();
+    banner_cb(nullptr);
+    host->guest_leave();
+    open_new_dialog();
+    return true;
 }
 static void on_resign(lv_event_t *e) { resign_action((int)(intptr_t)lv_event_get_user_data(e)); }
 
@@ -1123,8 +1152,8 @@ static void build_two_panels() {
     }
     mid_strip = mk(scr, PX, 262, PW, 76, 0x000000, 0, 0);
     mid_undo = button(mid_strip, "Deshacer", 0x3F8CE6, 0, 2, 142, 72, [](lv_event_t *e) { on_undo(e); }, nullptr, &lv_font_montserrat_28);
-    button(mid_strip, "Partidas", 0x8E6CD8, 149, 2, 132, 72, [](lv_event_t *e) { on_slots_open(e); }, nullptr, &lv_font_montserrat_28);
-    button(mid_strip, "Nueva", 0xF08A24, 288, 2, 104, 72, [](lv_event_t *e) { on_new(e); }, nullptr, &lv_font_montserrat_28);
+    mid_slots = button(mid_strip, "Partidas", 0x8E6CD8, 149, 2, 132, 72, [](lv_event_t *e) { on_slots_open(e); }, nullptr, &lv_font_montserrat_28);
+    mid_new = button(mid_strip, "Nueva", 0xF08A24, 288, 2, 104, 72, [](lv_event_t *e) { on_new(e); }, nullptr, &lv_font_montserrat_28);
 }
 
 static void rebuild_tray_two() {
@@ -1143,6 +1172,8 @@ static const char *rival_status(bool his_turn) {
     return his_turn ? "Está pensando" : "Espera";
 }
 static const char *rival_note() {
+    if (gv.board && gv.state == GuestState::LOST) return "Se ha cortado. Vuelvo a llamar...";
+    if (gv.board && gv.state == GuestState::ENDED) return "Ha cerrado la partida";
     if (nv.phase != NetPhase::PLAYING || !nv.linked) return "";
     if (nv.undoAsker == NetSide::HOST) return "Le has pedido deshacer. A ver qué dice...";
     if (nv.undoRefused == NetSide::HOST) return "Prefiere no deshacer esta vez";
@@ -1174,8 +1205,8 @@ static void update_two_player() {
     disarm_resign();
     for (int i = 0; i < 2; i++) {
         bool rival = s_net && i != own();
-        show(side[i].resign, !rival || !nv.linked);
-        show(side[i].note, rival && nv.linked);
+        show(side[i].resign, !rival || (!nv.linked && !gv.board));
+        show(side[i].note, rival && (nv.linked || gv.board));
         if (rival) lv_label_set_text(side[i].note, rival_note());
     }
 }
@@ -1187,6 +1218,7 @@ static void apply_mode() {
     for (int i = 0; i < 2; i++) { if (s_two) lv_obj_remove_flag(side[i].root, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(side[i].root, LV_OBJ_FLAG_HIDDEN); }
     if (s_two) lv_obj_remove_flag(mid_strip, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(mid_strip, LV_OBJ_FLAG_HIDDEN);
     // Carteles de fin: uno en el centro, o dos (uno girado) en la mitad de cada jugador
+    set_btn_text(mid_new, gv.board ? "Salir" : "Nueva");
     lv_obj_set_style_transform_rotation(side[1].root, s_rot ? 1800 : 0, 0);
     const int low = s_net ? own() : 0;
     for (int i = 0; i < 2; i++) lv_obj_set_y(side[i].root, i == low ? 344 : 6);
@@ -1441,6 +1473,9 @@ static void build_banner() {
 static lv_obj_t *wait_title, *wait_msg, *wait_url, *wait_ip, *wait_qr, *wait_btn, *ask_title, *ask_sub;
 static bool ask_join;                       // lo que se pregunta: true, si puede entrar; false, si se le deja deshacer
 
+static void open_find();
+static void paint_find();
+static void set_text(lv_obj_t *l, const char *t);
 static void build_net_group(lv_obj_t *p) {
     group_box(&grp_net, p);
     lv_obj_t *c = mk(grp_net, 38, 96, 900, 148, 0x221F47, 26);
@@ -1456,6 +1491,7 @@ static void build_net_group(lv_obj_t *p) {
     lv_obj_set_width(net_hint, 900);
     lv_label_set_long_mode(net_hint, LV_LABEL_LONG_WRAP);
     net_cfg_btn = button(grp_net, "Configuración", 0x3F8CE6, 38, 470, 296, 64, on_config);
+    net_find_btn = button(grp_net, "Buscar partidas", 0x3F8CE6, 38, 470, 330, 64, [](lv_event_t *) { open_find(); });
     lv_obj_add_flag(grp_net, LV_OBJ_FLAG_HIDDEN);
 }
 
@@ -1467,9 +1503,11 @@ static void paint_net_group() {
     toggle_style(net_clock_btn, dlg_clock > 0);
     set_btn_text(net_clock_btn, t);
     NetAccess a = ui_config_net_access();
-    lv_label_set_text(net_hint, a.ready ? "Tu rival juega desde el navegador de un móvil, una tableta o un ordenador que esté en el mismo WiFi." : a.why);
+    lv_label_set_text(net_hint, a.ready ? "Crea una partida para que entre alguien desde un móvil, un ordenador u otro ajedrez como este. O busca la que haya creado otro ajedrez." : a.why);
     lv_obj_set_style_text_color(net_hint, C(a.ready ? 0xB8B4DD : 0xFFD23F), 0);
     show(net_cfg_btn, !a.ready);
+    show(net_find_btn, a.ready);
+    set_btn_text(play_btn, dlg_net ? "Crear partida" : "¡A jugar!");
     set_enabled(play_btn, !dlg_net || a.ready);
 }
 
@@ -1550,7 +1588,213 @@ static void net_paint() {
     update_buttons();
 }
 
+// ── Jugar en otra pantalla ────────────────────────────────────────────────
+static lv_obj_t *find_list, *addr_lbl, *addr_msg, *call_title, *call_sub, *call_btn;
+static char addr_txt[16];
+static uint32_t find_sig;                   // huella de lo que hay en la lista, para no rehacerla en balde
+static FoundGame found[FOUND_MAX];
+
+static void open_find() {
+    find_show = true;
+    find_sig = 0;
+    lv_obj_add_flag(dlg_new, LV_OBJ_FLAG_HIDDEN);
+    host->find_games(true);
+    paint_find();
+    show(dlg_find, true);
+    lv_obj_move_foreground(dlg_find);
+    update_buttons();
+}
+static void close_find() {
+    find_show = false;
+    host->find_games(false);
+    show(dlg_find, false);
+    show(dlg_addr, false);
+}
+
+static void on_found(lv_event_t *e) {
+    const FoundGame &f = found[(intptr_t)lv_event_get_user_data(e)];
+    host->guest_join(f.ip, f.port, dlg_n1);
+}
+
+// Qué decir de cada una; true si se puede entrar
+static bool describe_found(const FoundGame &f, char *who, size_t nw, char *what, size_t n) {
+    const HelloMsg &h = f.hello;
+    ip_text(f.ip, who);
+    if (!f.answered) { snprintf(what, n, f.misses ? "No contesta" : "Llamando..."); return false; }
+    if (h.api != NET_API_VERSION) { snprintf(what, n, h.api > NET_API_VERSION ? "Actualiza este aparato para jugar" : "Hay que actualizar el otro aparato"); return false; }
+    if (h.host[0]) snprintf(who, nw, "%s", h.host);
+    if (h.net == 2) { snprintf(what, n, "Ya está jugando"); return false; }
+    if (!h.play || h.net == 0) { snprintf(what, n, "Ahora no busca rival"); return false; }
+    int k = snprintf(what, n, h.fresh ? "Tú con %s" : "Seguir una partida, tú con %s", h.hostWhite ? "negras" : "blancas");
+    if (h.minutes) snprintf(what + k, n - k, ", %d min", h.minutes);
+    return true;
+}
+
+static void paint_find() {
+    int n = host->found_games(found, FOUND_MAX);
+    uint32_t sig = 2166136261u;
+    char who[NAME_LEN], what[64];
+    for (int i = 0; i < n; i++) {
+        bool can = describe_found(found[i], who, sizeof who, what, sizeof what);
+        for (const char *t : {(const char *)who, (const char *)what}) for (; *t; t++) sig = (sig ^ (uint8_t)*t) * 16777619u;
+        sig = (sig ^ can) * 16777619u;
+    }
+    if (sig == find_sig) return;
+    find_sig = sig;
+    lv_obj_clean(find_list);
+    if (!n) {
+        lv_obj_t *l = label(find_list, "Buscando...\n\nEn el otro ajedrez hay que tocar En red y Crear partida.", &lv_font_montserrat_28, 0xB8B4DD, 0, 70);
+        lv_obj_set_width(l, 820);
+        lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
+        lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+        return;
+    }
+    int y = 0;
+    for (int pass = 0; pass < 2; pass++)   // primero, en las que se puede entrar
+        for (int i = 0; i < n; i++) {
+            bool can = describe_found(found[i], who, sizeof who, what, sizeof what);
+            if (can != (pass == 0)) continue;
+            lv_obj_t *r = mk(find_list, 0, y, 820, 82, can ? 0x3A3680 : 0x221F47, 24);
+            label(r, who, &lv_font_montserrat_32, can ? 0xFFFFFF : 0xB8B4DD, 24, 22);
+            lv_obj_t *l = label(r, what, &lv_font_montserrat_28, can ? 0xFFD23F : 0xB8B4DD, 290, 25);
+            lv_obj_set_width(l, 510);
+            lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_RIGHT, 0);
+            if (can) {
+                lv_obj_set_style_border_width(r, 3, 0);
+                lv_obj_set_style_border_color(r, C(0x2FB67C), 0);
+                lv_obj_add_flag(r, LV_OBJ_FLAG_CLICKABLE);
+                lv_obj_set_style_bg_color(r, C(0x4A4780), LV_STATE_PRESSED);
+                lv_obj_add_event_cb(r, on_found, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+            }
+            y += 92;
+        }
+}
+
+static void addr_key(const char *k) {
+    if (!k) return;
+    size_t n = strlen(addr_txt);
+    uint32_t ip;
+    if (!strcmp(k, LV_SYMBOL_BACKSPACE)) { if (n) addr_txt[n - 1] = 0; }
+    else if (!strcmp(k, "Aceptar")) {
+        if (!ip_parse(addr_txt, ip) || !ip_is_unicast(ip)) { lv_label_set_text(addr_msg, "Son cuatro números con puntos, como 192.168.1.50"); return; }
+        host->find_add(ip);
+        show(dlg_addr, false);
+        return;
+    } else if (n + 1 < sizeof addr_txt) { addr_txt[n] = k[0]; addr_txt[n + 1] = 0; }
+    lv_label_set_text(addr_lbl, addr_txt);
+    lv_label_set_text(addr_msg, "Sale en el otro ajedrez, debajo de su nombre");
+}
+static void open_addr(lv_event_t *) {
+    NetAccess a = ui_config_net_access();   // casi siempre solo cambia el último número
+    lv_strlcpy(addr_txt, a.ip, sizeof addr_txt);
+    if (char *dot = strrchr(addr_txt, '.')) dot[1] = 0;
+    addr_key("");
+    show(dlg_addr, true);
+    lv_obj_move_foreground(dlg_addr);
+}
+
+static void on_call_btn(lv_event_t *) { host->guest_leave(); }
+
+// Llamando, esperando a que contesten, o por qué no ha podido ser
+static void paint_call() {
+    bool on = gv.state != GuestState::OFF && !gv.board;
+    if (on) {
+        char t[64], b[96] = "";
+        const char *who = gv.host[0] ? gv.host : "Tu rival";
+        const bool end = gv.state == GuestState::ENDED;
+        snprintf(t, sizeof t, gv.state == GuestState::ASKING ? "Esperando a %s" : end ? "No ha podido ser" : "Llamando a %s", who);
+        if (gv.state == GuestState::ASKING) strcpy(b, "En su pantalla ha salido tu nombre.");
+        if (gv.state == GuestState::LOST) strcpy(b, "Se ha cortado. Vuelvo a intentarlo...");
+        switch (gv.end) {
+            case GuestEnd::NO_ANSWER: strcpy(b, "El otro aparato no contesta."); break;
+            case GuestEnd::REFUSED: snprintf(b, sizeof b, "%s ha dicho que no.", who); break;
+            case GuestEnd::REFUSED_BEFORE: snprintf(b, sizeof b, "%s ha dicho que no hace poco. Prueba dentro de un minuto.", who); break;
+            case GuestEnd::BUSY: strcpy(b, "Otra persona ha llegado antes."); break;
+            case GuestEnd::CLOSED: strcpy(b, "La partida ya no está abierta."); break;
+            case GuestEnd::API: strcpy(b, gv.api > NET_API_VERSION ? "Actualiza este aparato para poder jugar." : "Hay que actualizar el otro aparato."); break;
+            default: break;
+        }
+        set_text(call_title, t);
+        set_text(call_sub, b);
+        set_btn_text(call_btn, end ? "Vale" : "Cancelar");
+        if (lv_obj_has_flag(dlg_call, LV_OBJ_FLAG_HIDDEN)) lv_obj_move_foreground(dlg_call);
+    }
+    show(dlg_call, on);
+}
+
+static void guest_changed(const GuestView &g) {
+    const bool in = g.board && !gv.board;
+    gv = g;
+    if (in) {   // ya ha empezado: fuera ventanas
+        close_find();
+        show(dlg_new, false);
+        show(dlg_slots, false);
+        banner_cb(nullptr);
+    }
+    paint_call();
+    update_buttons();
+}
+
+static void build_find_dialogs() {
+    dlg_find = mk(lv_layer_top(), 0, 0, 1024, 600, 0x0A0820, 0, 215);
+    lv_obj_add_flag(dlg_find, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_t *p = mk(dlg_find, 62, 30, 900, 540, 0x2D2A5A, 36);
+    lv_obj_set_style_border_width(p, 3, 0);
+    lv_obj_set_style_border_color(p, C(0x4A4780), 0);
+    lv_obj_t *t = label(p, "Partidas de otros ajedreces", &lv_font_montserrat_42, 0xFFFFFF, 0, 22);
+    lv_obj_set_width(t, 900);
+    lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
+    find_list = mk(p, 40, 88, 820, 350, 0x000000, 0, 0);
+    lv_obj_add_flag(find_list, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scroll_dir(find_list, LV_DIR_VER);
+    button(p, "Volver", 0x4A4780, 40, 454, 260, 66, [](lv_event_t *) { close_find(); open_new_dialog(); });
+    button(p, "Escribir la dirección", 0x3F8CE6, 440, 454, 420, 66, open_addr);
+
+    dlg_addr = mk(lv_layer_top(), 0, 0, 1024, 600, 0x0A0820, 0, 245);
+    lv_obj_add_flag(dlg_addr, LV_OBJ_FLAG_CLICKABLE);
+    t = label(dlg_addr, "Dirección del otro ajedrez", &lv_font_montserrat_42, 0xFFFFFF, 0, 20);
+    addr_lbl = label(dlg_addr, "", &lv_font_montserrat_48, 0xFFD23F, 0, 86);
+    addr_msg = label(dlg_addr, "", &lv_font_montserrat_28, 0xB8B4DD, 0, 152);
+    for (lv_obj_t *l : {t, addr_lbl, addr_msg}) {
+        lv_obj_set_width(l, 1024);
+        lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+    }
+    button(dlg_addr, "Cancelar", 0x4A4780, 24, 20, 180, 60, [](lv_event_t *) { show(dlg_addr, false); }, nullptr, &lv_font_montserrat_28);
+    static const char *const KEYS[] = {"1", "2", "3", "\n", "4", "5", "6", "\n", "7", "8", "9", "\n", ".", "0", LV_SYMBOL_BACKSPACE, "\n", "Aceptar", ""};
+    lv_obj_t *kb = lv_buttonmatrix_create(dlg_addr);
+    lv_buttonmatrix_set_map(kb, KEYS);
+    lv_obj_set_pos(kb, 252, 196);
+    lv_obj_set_size(kb, 520, 396);
+    lv_obj_set_style_text_font(kb, &lv_font_montserrat_32, LV_PART_ITEMS);
+    lv_obj_set_style_bg_opa(kb, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(kb, 0, 0);
+    lv_obj_set_style_bg_color(kb, C(0x3A3680), LV_PART_ITEMS);
+    lv_obj_set_style_text_color(kb, C(0xFFFFFF), LV_PART_ITEMS);
+    lv_obj_set_style_radius(kb, 16, LV_PART_ITEMS);
+    lv_obj_set_style_bg_color(kb, C(0xFFB300), LV_PART_ITEMS | LV_STATE_PRESSED);
+    lv_obj_add_event_cb(kb, [](lv_event_t *e) {
+        lv_obj_t *k = (lv_obj_t *)lv_event_get_target(e);
+        uint32_t id = lv_buttonmatrix_get_selected_button(k);
+        if (id != LV_BUTTONMATRIX_BUTTON_NONE) addr_key(lv_buttonmatrix_get_button_text(k, id));
+    }, LV_EVENT_VALUE_CHANGED, nullptr);
+
+    dlg_call = mk(lv_layer_top(), 0, 0, 1024, 600, 0x0A0820, 0, 215);
+    lv_obj_add_flag(dlg_call, LV_OBJ_FLAG_CLICKABLE);
+    p = mk(dlg_call, 162, 140, 700, 320, 0x2D2A5A, 36);
+    lv_obj_set_style_border_width(p, 3, 0);
+    lv_obj_set_style_border_color(p, C(0x4A4780), 0);
+    call_title = label(p, "", &lv_font_montserrat_42, 0xFFFFFF, 0, 40);
+    call_sub = label(p, "", &lv_font_montserrat_28, 0xB8B4DD, 30, 106);
+    lv_obj_set_width(call_title, 700);
+    lv_obj_set_width(call_sub, 640);
+    lv_label_set_long_mode(call_sub, LV_LABEL_LONG_WRAP);
+    for (lv_obj_t *l : {call_title, call_sub}) lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+    call_btn = button(p, "Cancelar", 0x4A4780, 200, 200, 300, 86, on_call_btn);
+    for (lv_obj_t *d : {dlg_find, dlg_addr, dlg_call}) lv_obj_add_flag(d, LV_OBJ_FLAG_HIDDEN);
+}
+
 static void build_net_dialogs() {
+    build_find_dialogs();
     dlg_wait = mk(lv_layer_top(), 0, 0, 1024, 600, 0x0A0820, 0, 215);
     lv_obj_add_flag(dlg_wait, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_t *p = mk(dlg_wait, 62, 50, 900, 500, 0x2D2A5A, 36);
@@ -1687,6 +1931,9 @@ static void apply_snapshot() {
 }
 
 static void poll_cb(lv_timer_t *) {
+    const GuestView g = host->guest();
+    const bool guest_moved = !(g == gv);
+    if (guest_moved) guest_changed(g);
     const NetView n = host->net();
     const bool net_changed = !(n == nv);
     if (net_changed) {
@@ -1705,7 +1952,7 @@ static void poll_cb(lv_timer_t *) {
         snap = s;
         apply_snapshot();
     }
-    if (net_changed && s_net && have_snap) update_two_player();
+    if ((net_changed || guest_moved) && s_net && have_snap) update_two_player();
     if (net_changed) net_paint();
 }
 
@@ -1791,6 +2038,8 @@ void ui_game_debug_tap(const char *w) {
     else if (!strcmp(w, "vale") || !strcmp(w, "no")) {
         if (ask_join) host->net_answer(w[0] == 'v'); else host->net_order(w[0] == 'v' ? NetOrder::UNDO_YES : NetOrder::UNDO_NO);
     }
+    else if (!strcmp(w, "find")) open_find();
+    else if (!strcmp(w, "addr")) open_addr(nullptr);
     else if (!strcmp(w, "invite")) net_invite();
     else if (!strcmp(w, "waitbtn")) on_wait_btn(nullptr);
     else if (!strcmp(w, "resume")) on_resume(nullptr);

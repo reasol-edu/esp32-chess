@@ -15,18 +15,22 @@
 #include "net_proto.h"
 #include "pin_lock.h"
 
-// De dónde sale la partida (lo implementa GameService)
+// De dónde sale la partida (lo implementa GameService). Siempre la de este aparato, aunque se esté jugando en otro.
 struct GameFeed {
     virtual ~GameFeed() {}
     virtual bool view(uint32_t &seen, GameView &out) = 0;             // copia la partida si es más nueva que `seen`; no toca el reloj
-    virtual void clock(ClockState &c, bool &running) = 0;
+    virtual void own_clock(ClockState &c, bool &running) = 0;
     // Quien juega por red. `key` es la clave que recibió al pedir sitio.
-    virtual NetView net() = 0;
+    virtual NetView own_net() = 0;
     virtual NetReply net_join(const char *name, uint32_t who, char key[NET_KEY_LEN]) = 0;
     virtual void net_cancel(const char *key) = 0;
     virtual NetSeat net_seat(const char *key) = 0;
     virtual void net_link(const char *key, bool up) = 0;
     virtual bool net_command(const char *key, const NetCmd &c, NetReply &r) = 0;   // espera a que se haga; false si no hay respuesta a tiempo
+    // Buscar otras pantallas: la red dice dónde están
+    virtual bool finding() = 0;
+    virtual void found(uint32_t ip, uint16_t port) = 0;
+    virtual bool away() = 0;               // se está jugando en otra
 };
 
 class WebServer {

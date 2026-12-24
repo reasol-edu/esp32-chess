@@ -1,5 +1,6 @@
 #include "game_service.h"
 #include <esp_random.h>
+#include <new>
 
 static const uint32_t NET_REPLY_MS = 3000, NET_TICK_MS = 500;
 
@@ -10,6 +11,7 @@ void GameService::begin() {
     mu_ = xSemaphoreCreateMutex();
     done_ = xSemaphoreCreateBinary();
     moves_ = (ce::Move *)heap_caps_malloc(VIEW_MAX_PLIES * sizeof(ce::Move), MALLOC_CAP_SPIRAM);
+    guest_ = new (heap_caps_calloc(1, sizeof(NetGuest), MALLOC_CAP_SPIRAM)) NetGuest([]() -> uint32_t { return millis(); });
     core_.seed(esp_random());
     core_.setStore(&nvs_);
     core_.newGameFromPrefs();  // la última elección (modo, nivel, nombres…) sobrevive al reinicio
@@ -19,12 +21,12 @@ void GameService::begin() {
 }
 
 void GameService::post(const Cmd &c) { xQueueSend(q_, &c, pdMS_TO_TICKS(20)); }
-void GameService::post_new(const NewGameOpts &o) { Cmd c{}; c.type = NEW; c.opts = o; post(c); }
-void GameService::post_human_move(const ce::Move &m) { Cmd c{}; c.type = MOVE; c.move = m; post(c); }
-void GameService::post_undo() { Cmd c{}; c.type = UNDO; post(c); }
+void GameService::post_new(const NewGameOpts &o) { guest_->leave(); Cmd c{}; c.type = NEW; c.opts = o; post(c); }
+void GameService::post_human_move(const ce::Move &m) { if (away()) { guest_->order(NetOrder::MOVE, m); return; } Cmd c{}; c.type = MOVE; c.move = m; post(c); }
+void GameService::post_undo() { if (away()) { guest_->order(NetOrder::UNDO_ASK); return; } Cmd c{}; c.type = UNDO; post(c); }
 void GameService::post_hint() { Cmd c{}; c.type = HINT; post(c); }
 void GameService::post_confirm() { Cmd c{}; c.type = CONFIRM; post(c); }
-void GameService::post_resign(bool white) { Cmd c{}; c.type = RESIGN; c.white = white; post(c); }
+void GameService::post_resign(bool white) { if (away()) { guest_->order(NetOrder::RESIGN); return; } Cmd c{}; c.type = RESIGN; c.white = white; post(c); }
 void GameService::post_save(int s) { Cmd c{}; c.type = SAVE; c.slot = s; post(c); }
 void GameService::post_load(int s) { Cmd c{}; c.type = LOAD; c.slot = s; post(c); }
 void GameService::post_delete(int s) { Cmd c{}; c.type = DELETE_; c.slot = s; post(c); }
@@ -41,7 +43,7 @@ bool GameService::tick() {
         if (asked != session_.asking()) netRev_++;
         away = !session_.linked();
     }
-    core_.clockPause(core_.snap().net ? away : pause_);   // en red no se para al abrir una ventana, sino cuando falta el otro
+    core_.clockPause(core_.snap().net ? away : pause_ || guest_->board());   // en red no se para al abrir una ventana, sino cuando falta el otro
     bool fell = core_.clockTick(millis());
     if (fell) publish();
     else share_clock();
@@ -78,6 +80,20 @@ void GameService::publish() {
 
 bool GameService::poll(Snapshot &out) {
     bool changed = false;
+    const bool now = away();
+    if (now != wasAway_) {   // se cambia de partida: que la UI reciba entera la que toca
+        wasAway_ = now;
+        guestSeen_ = 0;
+        Lock l(mu_);
+        seenSeq_ = pubSeq_ - 1;
+    }
+    if (now) {
+        if (!guest_->poll(guestSeen_, out)) return false;
+        Lock l(mu_);
+        out.prefs = pub_.prefs;
+        memcpy(out.slots, pub_.slots, sizeof out.slots);
+        return true;
+    }
     xSemaphoreTake(mu_, portMAX_DELAY);
     if (pubSeq_ != seenSeq_) {
         out = pub_;
@@ -104,6 +120,9 @@ bool GameService::view(uint32_t &seen, GameView &out) {
 }
 
 void GameService::clock(ClockState &c, bool &running) {
+    if (away()) guest_->clock(c, running); else own_clock(c, running);
+}
+void GameService::own_clock(ClockState &c, bool &running) {
     xSemaphoreTake(mu_, portMAX_DELAY);
     c = clock_;
     running = clockRunning_;
@@ -111,13 +130,27 @@ void GameService::clock(ClockState &c, bool &running) {
 }
 
 // ── Partida en red ────────────────────────────────────────────────────────
-void GameService::net_open(const NewGameOpts &o) { Cmd c{}; c.type = NET_OPEN; c.opts = o; post(c); }
+void GameService::net_open(const NewGameOpts &o) { guest_->leave(); Cmd c{}; c.type = NET_OPEN; c.opts = o; post(c); }
 void GameService::net_wait() { Cmd c{}; c.type = NET_WAIT; post(c); }
 void GameService::net_close() { Cmd c{}; c.type = NET_CLOSE; post(c); }
 void GameService::net_answer(bool yes) { Cmd c{}; c.type = NET_ANSWER; c.white = yes; post(c); }
-void GameService::net_order(NetOrder o) { Cmd c{}; c.type = NET_ORDER; c.net.order = o; post(c); }
+void GameService::net_order(NetOrder o) { if (away()) { guest_->order(o); return; } Cmd c{}; c.type = NET_ORDER; c.net.order = o; post(c); }
 
-NetView GameService::net() { Lock l(mu_); return net_view(session_, offer_, pub_); }
+NetView GameService::net() { return away() ? guest_->net() : own_net(); }
+
+// ── Jugar en otra pantalla ────────────────────────────────────────────────
+void GameService::guest_task() {
+    if (guestTask_) return;
+    guestTask_ = xTaskCreatePinnedToCore([](void *g) { for (;;) if (!((NetGuest *)g)->step()) delay(50); }, "guest", 8192, guest_, 1, nullptr, 0) == pdPASS;
+}
+void GameService::find_games(bool on) { if (on) guest_task(); guest_->find(on); }
+void GameService::guest_join(uint32_t ip, uint16_t port, const char *name) {
+    net_close();   // no se puede ser anfitrión e invitado a la vez
+    guest_task();
+    guest_->join(ip, name, port);
+}
+
+NetView GameService::own_net() { Lock l(mu_); return net_view(session_, offer_, pub_); }
 NetReply GameService::net_join(const char *name, uint32_t who, char key[NET_KEY_LEN]) {
     Lock l(mu_);
     netRev_++;

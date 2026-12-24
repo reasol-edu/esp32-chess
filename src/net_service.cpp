@@ -3,6 +3,8 @@
 #include <Preferences.h>
 #include <WiFi.h>
 #include <esp_wifi.h>
+#include <mdns.h>
+#include "version.h"
 #include "esp32-hal-hosted.h"
 
 static const char *NS = "config", *KEY = "s";
@@ -14,6 +16,7 @@ static IPAddress addr(uint32_t v) { return IPAddress(v >> 24, v >> 16 & 255, v >
 static uint32_t num(const IPAddress &a) { return (uint32_t)a[0] << 24 | a[1] << 16 | a[2] << 8 | a[3]; }
 
 void NetService::begin(GameFeed *game) {
+    game_ = game;
     web_.begin(game);
     upd_.begin(this);
     mu_ = xSemaphoreCreateMutex();
@@ -103,7 +106,7 @@ void NetService::radio_on() {
 }
 
 void NetService::radio_off() {
-    if (mdns_) { MDNS.end(); mdns_ = false; }
+    stop_mdns();
     if (scanning_) { WiFi.scanDelete(); scanning_ = false; }
     connecting_ = false;
     WiFi.mode(WIFI_OFF);
@@ -212,10 +215,45 @@ void NetService::step_mdns() {
     bool want = net_status().state == NetState::CONNECTED;
     if (want == mdns_) return;
     if (want) {
-        if (MDNS.begin(cur_.host)) { mdns_ = true; if (cur_.webOn || cur_.playOn) MDNS.addService("http", "tcp", 80); }
-    } else {
-        MDNS.end();
-        mdns_ = false;
+        if (!MDNS.begin(cur_.host)) return;
+        mdns_ = true;
+        if (cur_.webOn || cur_.playOn) MDNS.addService("http", "tcp", 80);
+        if (cur_.playOn) {   // así lo encuentran las otras pantallas
+            char api[8];
+            snprintf(api, sizeof api, "%d", NET_API_VERSION);
+            MDNS.addService("ajedrez", "tcp", 80);
+            MDNS.addServiceTxt("ajedrez", "tcp", "api", (const char *)api);
+        }
+    } else stop_mdns();
+}
+
+void NetService::stop_mdns() {
+    if (search_) {   // hay que esperar a que acabe para poder borrarla
+        mdns_result_t *r = nullptr;
+        mdns_query_async_get_results(search_, 3000, &r, nullptr);
+        mdns_query_results_free(r);
+        mdns_query_async_delete(search_);
+        search_ = nullptr;
+    }
+    if (mdns_) MDNS.end();
+    mdns_ = false;
+}
+
+// Mientras alguien busca partidas en la pantalla, se pregunta cada poco qué otros ajedreces hay en la red
+void NetService::step_find() {
+    if (search_) {
+        mdns_result_t *r = nullptr;
+        if (!mdns_query_async_get_results(search_, 0, &r, nullptr)) return;
+        const uint32_t own = net_status().ip;
+        for (mdns_result_t *k = r; k; k = k->next)
+            for (mdns_ip_addr_t *a = k->addr; a; a = a->next)
+                if (a->addr.type == ESP_IPADDR_TYPE_V4) { uint32_t ip = ntohl(a->addr.u_addr.ip4.addr); if (ip && ip != own) game_->found(ip, k->port); }
+        mdns_query_results_free(r);
+        mdns_query_async_delete(search_);
+        search_ = nullptr;
+        searchAt_ = millis() + 1500;
+    } else if (mdns_ && game_->finding() && due(searchAt_)) {
+        search_ = mdns_query_async_new(nullptr, "_ajedrez", "_tcp", MDNS_TYPE_PTR, 1500, FOUND_MAX, nullptr);
     }
 }
 
@@ -243,7 +281,7 @@ void NetService::run() {
         if (save) store(s);
         bool net = strcmp(s.ssid, cur_.ssid) || strcmp(s.pass, cur_.pass) || s.ipManual != cur_.ipManual ||
                    (s.ipManual && (s.ip != cur_.ip || s.mask != cur_.mask || s.gw != cur_.gw || s.dns != cur_.dns));
-        bool host = strcmp(s.host, cur_.host) || (s.webOn || s.playOn) != (cur_.webOn || cur_.playOn);   // también cambia lo que se anuncia
+        bool host = strcmp(s.host, cur_.host) || s.webOn != cur_.webOn || s.playOn != cur_.playOn;   // también cambia lo que se anuncia
         cur_ = s;
         if (!cur_.wifiOn || hold_) {
             scanReq_ = false;
@@ -257,7 +295,7 @@ void NetService::run() {
             continue;
         }
         if (!radio_) { radio_on(); continue; }
-        if (host && mdns_) { MDNS.end(); mdns_ = false; }
+        if (host) stop_mdns();
         if (net) {
             if (cur_.ssid[0]) connect();
             else {   // red olvidada
@@ -269,6 +307,7 @@ void NetService::run() {
         step_connection();
         step_scan();
         step_mdns();
+        step_find();
         const bool web = cur_.webOn || cur_.playOn;
         if (web != awake_) {   // sin el ahorro de energía del WiFi la página responde en 20 ms en vez de en 95
             awake_ = web;

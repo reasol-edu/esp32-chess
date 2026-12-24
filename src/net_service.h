@@ -5,6 +5,7 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 #include "config_host.h"
+#include "net_guest.h"
 #include "updater.h"
 #include "web_server.h"
 
@@ -17,7 +18,7 @@ public:
     void net_scan() override { scanReq_ = true; }
     int net_aps(NetAp *out, int max) override;
     void factory_reset(bool everything) override { resetReq_ = everything ? 2 : 1; }
-    WebStatus web_status() override { WebStatus w; w.up = web_.up(); w.viewers = web_.viewers(); w.playing = web_.playing(); return w; }
+    WebStatus web_status() override { WebStatus w; w.up = web_.up(); w.viewers = web_.viewers(); w.playing = web_.playing() || game_->away(); return w; }
     UpdStatus upd_status() override { return upd_.status(); }
     void upd_check() override { upd_.check(); }
     void upd_install(const char *tag) override { upd_.install(tag); }
@@ -35,6 +36,8 @@ private:
     void step_connection();
     void step_scan();
     void step_mdns();
+    void step_find();
+    void stop_mdns();
     void set_state(NetState st, NetFail f = NetFail::NONE);
     struct Lock { SemaphoreHandle_t m; Lock(SemaphoreHandle_t x) : m(x) { xSemaphoreTake(m, portMAX_DELAY); } ~Lock() { xSemaphoreGive(m); } };
 
@@ -53,6 +56,9 @@ private:
     bool radio_ = false, connecting_ = false, scanning_ = false, mdns_ = false, awake_ = false;
     uint32_t radioRetry_ = 0, since_ = 0, nextTry_ = 0, rssiAt_ = 0, scanSince_ = 0, scanTry_ = 0;
     int fails_ = 0;
+    GameFeed *game_ = nullptr;
+    struct mdns_search_once_s *search_ = nullptr;
+    uint32_t searchAt_ = 0;
     NetFail lastFail_ = NetFail::NONE;
     WebServer web_;
     Updater upd_;

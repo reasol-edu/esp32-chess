@@ -26,7 +26,8 @@ public:
     void stop_search() override { core_.stopSearch(); }
     bool poll(Snapshot &out) override;
     bool view(uint32_t &seen, GameView &out) override;
-    void clock(ClockState &c, bool &running) override;   // para la UI y para los espectadores
+    void clock(ClockState &c, bool &running) override;
+    void own_clock(ClockState &c, bool &running) override;
     void pause_clock(bool on) override { pause_ = on; }
     void net_open(const NewGameOpts &o) override;
     void net_wait() override;
@@ -34,6 +35,16 @@ public:
     void net_answer(bool yes) override;
     void net_order(NetOrder o) override;
     NetView net() override;
+    NetView own_net() override;
+    void find_games(bool on) override;
+    int found_games(FoundGame *out, int max) override { return guest_->games(out, max); }
+    void find_add(uint32_t ip) override { guest_->add(ip, true); }
+    void guest_join(uint32_t ip, uint16_t port, const char *name) override;
+    void guest_leave() override { guest_->leave(); }
+    GuestView guest() override { return guest_->view(); }
+    bool finding() override { return guest_->finding(); }
+    void found(uint32_t ip, uint16_t port) override { guest_->add(ip, false, port); }
+    bool away() override { return guest_->board(); }
     NetReply net_join(const char *name, uint32_t who, char key[NET_KEY_LEN]) override;
     void net_cancel(const char *key) override;
     NetSeat net_seat(const char *key) override;
@@ -51,6 +62,10 @@ private:
     void autosave();
     bool tick();
     void share_clock();
+    void guest_task();
+    NetGuest *guest_ = nullptr;            // en PSRAM; su tarea no arranca hasta que se busca o se entra en otra pantalla
+    bool guestTask_ = false, wasAway_ = false;   // solo del hilo de la UI
+    uint32_t guestSeen_ = 0;
     void net_step(const NetStep &st);
     NetReply net_do(NetSide from, const NetCmd &c);
     NetReply host_order(NetOrder o, const ce::Move &m = {0, 0, 0});

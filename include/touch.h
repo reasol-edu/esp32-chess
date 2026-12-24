@@ -29,18 +29,26 @@ inline bool touch_read(int &x, int &y) {
 
 // Lectura en una tarea propia: LVGL consulta el táctil solo cada ~33 ms y, si un repintado tarda más, un toque corto cae
 // entre dos lecturas y se pierde. La tarea muestrea cada 8 ms y retiene cada pulsación hasta que LVGL la ha visto.
+// El GT911 genera una muestra cada 10-20 ms y, si aún no hay una nueva, la librería responde "sin tocar": con el dedo quieto
+// se verían pulsaciones repetidas (un toque confirmaría un "¿Seguro?"). Por eso se suelta tras varias lecturas seguidas sin toque.
 static volatile bool t_down = false, t_sticky = false;
 static volatile int t_x = 0, t_y = 0;
 
+static const int TOUCH_RELEASE_READS = 4;   // 4 x 8 ms
+
 static void touch_task(void *) {
+    int misses = TOUCH_RELEASE_READS;
     for (;;) {
         int x, y;
         bool d = touch_read(x, y);
         if (d) {
             t_x = x; t_y = y;
             if (!t_down) t_sticky = true;
+            t_down = true;
+            misses = 0;
+        } else if (misses < TOUCH_RELEASE_READS && ++misses == TOUCH_RELEASE_READS) {
+            t_down = false;
         }
-        t_down = d;
         vTaskDelay(pdMS_TO_TICKS(8));
     }
 }

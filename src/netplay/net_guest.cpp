@@ -2,6 +2,8 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #ifdef ESP_PLATFORM
 #include <lwip/sockets.h>
 #else

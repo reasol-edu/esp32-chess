@@ -1,4 +1,4 @@
-.PHONY: docs docs-pdf docs-web docs-serve screenshots test
+.PHONY: docs docs-pdf docs-web docs-serve screenshots test web-dev
 
 # Versión y fecha de la última entrada de CHANGELOG.md («## [0.1.0] - 2026-11-10»).
 VERSION  := $(shell grep -m1 -E '^\#\# \[[0-9]' CHANGELOG.md | sed -E 's/^\#\# \[([^]]+)\].*/\1/')
@@ -44,3 +44,7 @@ screenshots:
 
 test:
 	~/.platformio/penv/bin/pio test -e native
+
+## Página web de seguimiento con una partida de demostración, sin la placa: http://127.0.0.1:8080
+web-dev:
+	python3 tools/web/dev.py

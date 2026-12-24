@@ -8,3 +8,4 @@ tools/sim/mock/
 docs/manual-site/
 docs/manual/_build.html
 docs/manual/*.pdf
+src/web/page_data.h

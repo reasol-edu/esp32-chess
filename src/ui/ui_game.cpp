@@ -66,6 +66,7 @@ static bool hint_wait;                      // pista pedida y aún sin respuesta
 static bool wait_new;                       // partida nueva pedida: se ignoran los snapshots de la anterior (wait_game)
 static uint32_t wait_game;
 static lv_obj_t *back_btn;                  // "Volver" del diálogo de nueva partida
+static lv_obj_t *news_dot;                  // punto en el engranaje: hay una versión nueva
 static bool cfg_open;                       // la configuración tapa el juego
 static bool spin_on;                        // la CPU piensa o se busca una pista
 
@@ -727,6 +728,7 @@ static void on_config(lv_event_t *) {
 static void refresh_dialog() {
     paint_dialog();
     layout_back_button();
+    if (ui_config_has_news()) lv_obj_remove_flag(news_dot, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(news_dot, LV_OBJ_FLAG_HIDDEN);
     lv_obj_remove_flag(dlg_new, LV_OBJ_FLAG_HIDDEN);
     lv_obj_move_foreground(dlg_new);
     update_buttons();
@@ -894,6 +896,8 @@ static void build_new_dialog() {
     mode_btn[1] = button(p, "Dos jugadores", 0x4A4780, 498, 12, 440, 60, on_mode, (void *)1);
     back_btn = button(p, "Volver", 0x3F8CE6, 708, 12, 156, 60, on_back);
     button(p, LV_SYMBOL_SETTINGS, 0x4A4780, 878, 12, 60, 60, on_config);
+    news_dot = mk(p, 922, 6, 22, 22, 0xFFB300, 11);   // hay una versión nueva
+    lv_obj_remove_flag(news_dot, LV_OBJ_FLAG_CLICKABLE);
 
     // — Un jugador: mascota, color, nombre y ayudas —
     group_box(&grp_one, p);

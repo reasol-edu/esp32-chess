@@ -11,13 +11,13 @@ void tearDown() {}
 void test_settings_defaults_are_closed() {
     Settings s;
     TEST_ASSERT_FALSE(s.wifiOn); TEST_ASSERT_EQUAL_STRING("", s.pin); TEST_ASSERT_EQUAL_STRING("ajedrez", s.host);
-    TEST_ASSERT_FALSE(s.webOn); TEST_ASSERT_EQUAL_STRING("", s.webCode);
+    TEST_ASSERT_FALSE(s.webOn); TEST_ASSERT_FALSE(s.updNotify); TEST_ASSERT_EQUAL_STRING("", s.webCode);
 }
 void test_settings_roundtrip() {
     Settings a, b; uint8_t buf[SETTINGS_BYTES];
     a.wifiOn = a.ipManual = true;
     memset(a.ssid, 's', 32); memset(a.pass, 'p', 63); strcpy(a.host, "sala-3"); strcpy(a.pin, "0420");
-    a.webOn = true; strcpy(a.webCode, "0077");
+    a.webOn = a.updNotify = true; strcpy(a.webCode, "0077");
     a.ip = 0xC0A80132; a.mask = 0xFFFFFF00; a.gw = 0xC0A80101; a.dns = 0x01010101;
     size_t n = settings_encode(a, buf, sizeof buf);
     TEST_ASSERT_EQUAL(SETTINGS_BYTES, n);
@@ -25,7 +25,7 @@ void test_settings_roundtrip() {
     TEST_ASSERT_TRUE(b.wifiOn && b.ipManual);
     TEST_ASSERT_EQUAL_STRING(a.ssid, b.ssid); TEST_ASSERT_EQUAL_STRING(a.pass, b.pass);
     TEST_ASSERT_EQUAL_STRING("sala-3", b.host); TEST_ASSERT_EQUAL_STRING("0420", b.pin);
-    TEST_ASSERT_TRUE(b.webOn); TEST_ASSERT_EQUAL_STRING("0077", b.webCode);
+    TEST_ASSERT_TRUE(b.webOn && b.updNotify); TEST_ASSERT_EQUAL_STRING("0077", b.webCode);
     TEST_ASSERT_EQUAL_HEX32(a.ip, b.ip); TEST_ASSERT_EQUAL_HEX32(a.mask, b.mask); TEST_ASSERT_EQUAL_HEX32(a.gw, b.gw); TEST_ASSERT_EQUAL_HEX32(a.dns, b.dns);
     TEST_ASSERT_EQUAL(0, settings_encode(a, buf, sizeof buf - 1));
 }

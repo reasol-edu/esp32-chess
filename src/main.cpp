@@ -80,6 +80,7 @@ void setup() {
 }
 
 void loop() {
+    updater_confirm_boot();
     lv_timer_handler();
     delay(5);
 }

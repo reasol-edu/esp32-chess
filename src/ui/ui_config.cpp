@@ -92,14 +92,14 @@ static void toast(const char *t, uint32_t col = AMBER) {
 }
 
 static void (*confirm_yes)();
-static void ask(const char *title, const char *msg, const char *yes, void (*fn)()) {
+static void ask(const char *title, const char *msg, const char *yes, void (*fn)(), uint32_t col = RED) {
     show_modal(760, 400, title);
     lv_obj_t *p = modal_panel();
     lv_obj_t *m = text(p, msg, F28, MUTED, 50, 110, 660);
     lv_obj_set_style_text_align(m, LV_TEXT_ALIGN_CENTER, 0);
     confirm_yes = fn;
     button(p, "Cancelar", LINE, 50, 300, 320, 76, [](lv_event_t *) { close_modal(); });
-    button(p, yes, RED, 390, 300, 320, 76, [](lv_event_t *) { close_modal(); confirm_yes(); });
+    button(p, yes, col, 390, 300, 320, 76, [](lv_event_t *) { close_modal(); confirm_yes(); });
 }
 
 // Cambia de página fuera del evento en curso: el botón que lo pide se borra con la página vieja
@@ -124,6 +124,7 @@ static void page_ip();
 static void page_live();
 static void page_pin();
 static void page_reset();
+static void page_update();
 static void page_about();
 static void go_home() { go(page_home); }
 static void go_wifi() { go(page_wifi); }
@@ -354,7 +355,19 @@ static const char *live_text(const Settings &s, const NetStatus &n, const WebSta
     return b;
 }
 
-static lv_obj_t *home_wifi, *home_live;
+static const char *upd_text(const UpdStatus &u) {
+    static char b[40];
+    switch (u.state) {
+        case UpdState::CHECKING: return "Buscando...";
+        case UpdState::DOWNLOADING: case UpdState::WRITING: case UpdState::DONE: return "Instalando...";
+        default: break;
+    }
+    if (!u.newest[0]) return u.state == UpdState::READY ? "Al día" : "Buscar versiones";
+    snprintf(b, sizeof b, "Nueva: %s", u.newest);
+    return b;
+}
+
+static lv_obj_t *home_wifi, *home_live, *home_upd;
 static lv_obj_t *home_card(int i, const char *icon, uint32_t col, const char *title, const char *sub, void (*page)()) {
     lv_obj_t *c = box(content, 20 + (i % 3) * 332, 16 + (i / 3) * 240, 320, 224, CARD, 30);
     lv_obj_set_style_border_width(c, 2, 0);
@@ -375,12 +388,16 @@ static void page_home() {
     home_live = home_card(1, LV_SYMBOL_EYE_OPEN, GREEN, "En directo", "", page_live);
     home_card(2, LV_SYMBOL_EYE_CLOSE, AMBER, "PIN", s.pin[0] ? "Activado" : "Desactivado", page_pin);
     home_card(3, LV_SYMBOL_TRASH, RED, "Restablecer", "Valores de fábrica", page_reset);
-    home_card(4, LV_SYMBOL_LIST, 0xB07CE0, "Acerca de", "Versión " APP_VERSION, page_about);
+    home_upd = home_card(4, LV_SYMBOL_DOWNLOAD, 0x3CC8C8, "Versiones", "", page_update);
+    home_card(5, LV_SYMBOL_LIST, 0xB07CE0, "Acerca de", "Versión " APP_VERSION, page_about);
     tick_fn = [] {
         Settings c = host->settings();
         NetStatus n = host->net_status();
         set_label(home_wifi, net_text(n, c));
         set_label(home_live, live_text(c, n, host->web_status()));
+        UpdStatus u = host->upd_status();
+        set_label(home_upd, upd_text(u));
+        lv_obj_set_style_text_color(home_upd, C(u.newest[0] ? AMBER : MUTED), 0);
     };
 }
 
@@ -733,6 +750,106 @@ static void page_reset() {
     }
 }
 
+// ── Versiones: actualizar el programa ─────────────────────────────────────
+static lv_obj_t *u_now, *u_state, *u_btn, *u_sw, *u_list, *u_bar, *u_pct;
+static int u_shown;                  // qué hay pintado a la derecha, para no rehacerlo en cada refresco
+static char u_tag[24];
+static UpdStatus u_st;
+static bool upd_busy(const UpdStatus &u) { return u.state == UpdState::DOWNLOADING || u.state == UpdState::WRITING || u.state == UpdState::DONE; }
+
+static void do_install() { host->upd_install(u_tag); }
+static void on_version(lv_event_t *e) {
+    const UpdRelease &r = u_st.rel[(intptr_t)lv_event_get_user_data(e)];
+    lv_strlcpy(u_tag, r.tag, sizeof u_tag);
+    char t[48];
+    snprintf(t, sizeof t, "¿Instalar la %s?", r.tag);
+    ask(t, r.cmp < 0 ? "Es anterior a la que tienes. Tarda un par de minutos y las partidas se conservan. No lo apagues mientras."
+                     : "Tarda un par de minutos y las partidas se conservan. No lo apagues mientras.", "Instalar", [] { with_pin("Para instalar", do_install); }, GREEN);
+}
+
+static void fill_versions() {
+    lv_obj_clean(u_list);
+    if (!u_st.n) {
+        lv_obj_t *l = text(u_list, u_st.state == UpdState::READY ? "Aún no hay ninguna versión que se pueda instalar desde aquí." : "Toca Buscar para ver las versiones publicadas. Hace falta internet.", F28, MUTED, 20, 40, 512);
+        lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+        return;
+    }
+    for (int i = 0; i < u_st.n; i++) {
+        const UpdRelease &r = u_st.rel[i];
+        lv_obj_t *c = box(u_list, 0, i * 84, 540, 76, CARD, 18);
+        line(c, r.tag, F28, TXT, 20, 22, 190);
+        const char *what = r.cmp == 0 ? "Instalada" : r.prerelease ? "De prueba" : r.cmp > 0 ? "Nueva" : "Anterior";
+        text(c, what, F28, r.cmp == 0 ? GOOD : r.cmp > 0 && !r.prerelease ? AMBER : MUTED, 210, 22);
+        if (r.cmp) button(c, "Instalar", r.cmp > 0 && !r.prerelease ? GREEN : LINE, 370, 9, 158, 58, on_version, (void *)(intptr_t)i);
+    }
+}
+static void fill_progress() {
+    lv_obj_clean(u_list);
+    char b[64];
+    snprintf(b, sizeof b, "Instalando %s", u_st.target);
+    lv_obj_t *t = text(u_list, b, F32, TXT, 0, 70, 540);
+    u_bar = lv_bar_create(u_list);
+    lv_obj_set_pos(u_bar, 40, 150);
+    lv_obj_set_size(u_bar, 460, 34);
+    lv_bar_set_range(u_bar, 0, 100);
+    lv_obj_set_style_bg_color(u_bar, C(LINE), 0);
+    lv_obj_set_style_bg_opa(u_bar, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(u_bar, C(GREEN), LV_PART_INDICATOR);
+    u_pct = text(u_list, "", F28, MUTED, 0, 210, 540);
+    lv_obj_t *w = text(u_list, "No apagues el aparato", F28, AMBER, 0, 290, 540);
+    for (lv_obj_t *l : {t, u_pct, w}) lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+}
+
+static void tick_update() {
+    u_st = host->upd_status();
+    bool online = host->net_status().state == NetState::CONNECTED, busy = upd_busy(u_st);
+    const char *s = u_st.state == UpdState::FAILED ? u_st.error : u_st.newest[0] ? "Hay una versión nueva" : u_st.state == UpdState::READY ? "Tienes la última versión" :
+                    u_st.state == UpdState::CHECKING ? "Buscando..." : online ? "" : "Para buscar hace falta conectar el WiFi";
+    if (u_st.state == UpdState::CHECKING) s = "Buscando...";
+    if (busy) s = "";
+    set_label(u_state, s);
+    lv_obj_set_style_text_color(u_state, C(u_st.state == UpdState::FAILED ? BAD : u_st.newest[0] ? AMBER : u_st.state == UpdState::READY ? GOOD : MUTED), 0);
+    enable(u_btn, online && !busy && u_st.state != UpdState::CHECKING);
+    enable(u_sw, !busy);
+    int want = busy ? 1000 : (u_st.state == UpdState::READY) * 100 + u_st.n;
+    if (want != u_shown) { u_shown = want; if (busy) fill_progress(); else fill_versions(); }
+    if (!busy) return;
+    lv_display_trigger_activity(nullptr);   // que no se cierre sola a mitad
+    int pct = u_st.size ? (int)((uint64_t)u_st.done * 100 / u_st.size) : 0;
+    char b[40];
+    if (u_st.state == UpdState::DONE) { pct = 100; snprintf(b, sizeof b, "Hecho. Reiniciando..."); }
+    else snprintf(b, sizeof b, u_st.state == UpdState::WRITING ? "Paso 2 de 2: guardar, %d %%" : "Paso 1 de 2: descargar, %d %%", pct);
+    set_label(u_pct, b);
+    if (lv_bar_get_value(u_bar) != pct) lv_bar_set_value(u_bar, pct, LV_ANIM_OFF);
+}
+
+static void page_update() {
+    header("Versiones", [] { if (!upd_busy(host->upd_status())) go_home(); });   // instalando no se sale: se apagaría pensando que ha acabado
+    lv_obj_t *l = box(content, 20, 16, 412, 470, CARD, 30);
+    text(l, "Tienes la versión", F28, MUTED, 24, 24);
+    u_now = line(l, APP_VERSION, F42, TXT, 24, 60, 364);
+    u_state = text(l, "", F28, MUTED, 24, 124, 368);
+    u_btn = button(l, "Buscar", BLUE, 24, 276, 364, 70, [](lv_event_t *) { host->upd_check(); tick_update(); });
+    text(l, "Avisarme", F28, TXT, 24, 388);
+    text(l, "Una vez al día", F28, MUTED, 24, 418);
+    u_sw = lv_switch_create(l);
+    lv_obj_set_pos(u_sw, 292, 394);
+    lv_obj_set_size(u_sw, 96, 50);
+    lv_obj_set_style_bg_color(u_sw, C(LINE), 0);
+    lv_obj_set_style_bg_color(u_sw, C(GREEN), LV_PART_INDICATOR | LV_STATE_CHECKED);
+    if (host->settings().updNotify) lv_obj_add_state(u_sw, LV_STATE_CHECKED);
+    lv_obj_add_event_cb(u_sw, [](lv_event_t *) {
+        Settings c = host->settings();
+        c.updNotify = lv_obj_has_state(u_sw, LV_STATE_CHECKED);
+        host->apply(c);
+    }, LV_EVENT_VALUE_CHANGED, nullptr);
+    u_list = box(content, 452, 16, 552, 470, BG, 0);
+    lv_obj_add_flag(u_list, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_scroll_dir(u_list, LV_DIR_VER);
+    u_shown = -1;
+    tick_fn = tick_update;
+}
+
 // ── Acerca de ─────────────────────────────────────────────────────────────
 static lv_obj_t *about_lbl;
 static void page_about() {
@@ -786,8 +903,10 @@ void ui_config_open(void (*closed)()) {
     else go_home();
 }
 
+bool ui_config_has_news() { return host->settings().updNotify && host->upd_status().newest[0]; }
+
 void ui_config_debug_open(const char *p) {
-    static const struct { const char *n; void (*f)(); } P[] = {{"home", page_home}, {"wifi", page_wifi}, {"ip", page_ip}, {"live", page_live}, {"pin", page_pin}, {"reset", page_reset}, {"about", page_about}};
+    static const struct { const char *n; void (*f)(); } P[] = {{"home", page_home}, {"wifi", page_wifi}, {"ip", page_ip}, {"live", page_live}, {"pin", page_pin}, {"reset", page_reset}, {"update", page_update}, {"about", page_about}};
     for (auto &x : P) if (!strcmp(x.n, p)) go(x.f);
 }
 

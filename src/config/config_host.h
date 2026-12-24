@@ -32,6 +32,19 @@ struct NetStatus {
     uint32_t scanSeq = 0;      // cambia al terminar cada búsqueda
 };
 
+enum class UpdState : uint8_t { IDLE, CHECKING, READY, DOWNLOADING, WRITING, DONE, FAILED };
+constexpr int UPD_MAX = 6;
+struct UpdRelease { char tag[24]; bool prerelease; int8_t cmp; };   // cmp frente a la instalada: -1 anterior, 0 la misma, 1 más nueva
+struct UpdStatus {
+    UpdState state = UpdState::IDLE;
+    char error[96] = "";
+    char newest[24] = "";          // versión estable más nueva que la instalada, si la hay ("" = al día o sin mirar)
+    char target[24] = "";          // la que se está instalando
+    uint32_t done = 0, size = 0;
+    int n = 0;
+    UpdRelease rel[UPD_MAX];       // de la más nueva a la más antigua
+};
+
 struct WebStatus { bool up = false; int viewers = 0; };
 
 struct SysInfo { char radio[16] = ""; char chip[24] = ""; uint32_t ramFree = 0, psramFree = 0, uptime = 0; };
@@ -45,5 +58,8 @@ struct ConfigHost {
     virtual int net_aps(NetAp *out, int max) = 0;
     virtual void factory_reset(bool everything) = 0; // false: solo ajustes; true: también partidas y nombres, y reinicia
     virtual WebStatus web_status() = 0;
+    virtual UpdStatus upd_status() = 0;
+    virtual void upd_check() = 0;
+    virtual void upd_install(const char *tag) = 0;   // si todo va bien, acaba reiniciando
     virtual SysInfo sys_info() = 0;
 };

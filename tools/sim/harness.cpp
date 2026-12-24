@@ -92,6 +92,22 @@ struct SimConfig : ConfigHost {
     }
     void factory_reset(bool all) override { resets += all ? 100 : 1; s = Settings(); go(); }
     WebStatus web_status() override { WebStatus w; w.up = s.webOn && n.state == NetState::CONNECTED; w.viewers = w.up ? 2 : 0; return w; }
+    UpdStatus u;                      // buscar tarda 1 s; instalar, 4 s entre descargar y guardar
+    uint32_t updAt = 0;
+    void upd_check() override { u.state = UpdState::CHECKING; u.error[0] = 0; updAt = g_now; }
+    void upd_install(const char *tag) override { strcpy(u.target, tag); u.state = UpdState::DOWNLOADING; u.size = 1900000; updAt = g_now; }
+    void upd_list() {
+        static const UpdRelease V[] = {{"v0.4.0-rc1", true, 1}, {"v0.3.0", false, 1}, {"v0.2.0", false, 0}, {"v0.1.9", false, -1}};
+        u.n = 4;
+        memcpy(u.rel, V, sizeof V);
+        strcpy(u.newest, "v0.3.0");
+    }
+    UpdStatus upd_status() override {
+        uint32_t t = g_now - updAt;
+        if (u.state == UpdState::CHECKING && t > 1000) { u.state = UpdState::READY; upd_list(); }
+        if (u.state == UpdState::DOWNLOADING || u.state == UpdState::WRITING) { u.done = t % 2000 * 950; u.state = t < 2000 ? UpdState::DOWNLOADING : t < 4000 ? UpdState::WRITING : UpdState::DONE; }
+        return u;
+    }
     SysInfo sys_info() override { SysInfo i; strcpy(i.radio, "2.3.2"); strcpy(i.chip, "ESP32-P4 v3.2"); i.ramFree = 231960; i.psramFree = 29241960; i.uptime = 5000; return i; }
 };
 static SimConfig cfg;
@@ -150,6 +166,7 @@ int main(int argc, char **argv) {
     if (scene.rfind("resume", 0) == 0) interrupted(scene.find("two") != std::string::npos);
     ui_config_create(&cfg);
     if (scene.rfind("cfg_net", 0) == 0) { cfg.s.wifiOn = true; strcpy(cfg.s.ssid, "CASA-ANA"); strcpy(cfg.s.pass, "ajedrez123"); cfg.go(); }
+    if (scene == "news") { cfg.s.updNotify = true; cfg.upd_list(); }
     if (scene.rfind("cfg_lock", 0) == 0) strcpy(cfg.s.pin, "1234");
     if (scene.rfind("hold", 0) == 0) { tx = 674; ty = 425; }   // dedo puesto al encender
     ui_game_create(scr, &host);
@@ -183,10 +200,17 @@ int main(int argc, char **argv) {
     else if (scene == "cfg_lock_ok") { click(932, 50); run(300); pin("1234"); run(600); }
     else if (scene == "cfg_lock_wait") { click(932, 50); run(300); for (int i = 0; i < 5; i++) pin("9999"); run(2000); }
     else if (scene == "cfg_lock_idle") { click(932, 50); run(300); pin("1234"); run(125000); }
+    else if (scene == "news") {}
     else if (scene == "cfg_reset") page("reset");
     else if (scene == "cfg_reset_ask") { page("reset"); click(830, 460); run(300); }
     else if (scene == "cfg_lock_reset") { click(932, 50); run(300); pin("1234"); run(300); ui_config_debug_open("reset"); run(300); click(830, 220); run(300); click(700, 440); run(300); pin("1234"); run(600); printf("borrados=%d pin='%s'\n", cfg.resets, cfg.s.pin); }
     else if (scene == "cfg_about") page("about");
+    else if (scene == "cfg_net_upd") { page("update"); run(2000); }
+    else if (scene == "cfg_net_upd_list") { page("update"); run(2000); click(220, 420); run(1500); }
+    else if (scene == "cfg_net_upd_ask") { page("update"); run(2000); click(220, 420); run(1500); click(900, 230); run(300); }
+    else if (scene == "cfg_net_upd_go") { page("update"); run(2000); click(220, 420); run(1500); click(900, 230); run(300); click(680, 440); run(1000); click(70, 47); run(300); }
+    else if (scene == "cfg_net_upd_fail") { page("update"); run(2000); cfg.u.state = UpdState::FAILED; strcpy(cfg.u.error, "No se ha podido poner en hora. ¿Hay conexión a internet?"); run(700); }
+    else if (scene == "cfg_net_upd_home") { cfg.upd_list(); page("home"); run(2000); }
     else if (scene == "cfg_live" || scene == "cfg_net_live_off") page("live");
     else if (scene == "cfg_live_nowifi") { page("live"); click(370, 156); run(400); }
     else if (scene == "cfg_net_live" || scene == "cfg_net_live_code") { cfg.s.webOn = true; if (scene != "cfg_net_live") strcpy(cfg.s.webCode, "4821"); page("live"); run(2500); }

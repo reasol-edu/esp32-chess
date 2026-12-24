@@ -15,6 +15,7 @@ static uint32_t num(const IPAddress &a) { return (uint32_t)a[0] << 24 | a[1] << 
 
 void NetService::begin(GameFeed *game) {
     web_.begin(game);
+    upd_.begin(this);
     mu_ = xSemaphoreCreateMutex();
     reasons_ = xQueueCreate(8, sizeof(int));
     Preferences p;
@@ -35,6 +36,13 @@ int NetService::net_aps(NetAp *out, int max) {
     int n = nAps_ < max ? nAps_ : max;
     memcpy(out, aps_, n * sizeof *out);
     return n;
+}
+
+bool NetService::radio_hold(bool on) {
+    held_ = false;
+    hold_ = on;
+    for (int i = 0; on && !held_ && i < 100; i++) delay(100);
+    return held_ == on;
 }
 
 SysInfo NetService::sys_info() {
@@ -223,6 +231,7 @@ void NetService::run() {
                 ESP.restart();
             }
             resetReq_ = 0;
+            upd_.forget();
             Lock l(mu_);
             set_ = Settings();
             dirty_ = false;
@@ -236,13 +245,15 @@ void NetService::run() {
                    (s.ipManual && (s.ip != cur_.ip || s.mask != cur_.mask || s.gw != cur_.gw || s.dns != cur_.dns));
         bool host = strcmp(s.host, cur_.host) || s.webOn != cur_.webOn;   // también cambia lo que se anuncia
         cur_ = s;
-        if (!cur_.wifiOn) {
+        if (!cur_.wifiOn || hold_) {
             scanReq_ = false;
             scanSince_ = 0;
             web_.want(false, cur_.webCode);
             if (radio_) radio_off();
             else if (net_status().state != NetState::OFF) set_state(NetState::OFF);
             radioRetry_ = millis();
+            upd_.auto_check(false, false);
+            held_ = hold_ && !web_.up();
             continue;
         }
         if (!radio_) { radio_on(); continue; }
@@ -262,6 +273,7 @@ void NetService::run() {
             awake_ = cur_.webOn;
             WiFi.setSleep(!awake_);
         }
+        upd_.auto_check(cur_.updNotify, net_status().state == NetState::CONNECTED);
         web_.want(cur_.webOn && net_status().state == NetState::CONNECTED, cur_.webCode);
     }
 }

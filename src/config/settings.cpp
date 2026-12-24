@@ -14,7 +14,7 @@ size_t settings_encode(const Settings &s, uint8_t *b, size_t cap) {
     uint8_t *p = b;
     *p++ = MAGIC;
     *p++ = VERSION;
-    *p++ = (s.wifiOn ? 1 : 0) | (s.ipManual ? 2 : 0) | (s.webOn ? 4 : 0);
+    *p++ = (s.wifiOn ? 1 : 0) | (s.ipManual ? 2 : 0) | (s.webOn ? 4 : 0) | (s.updNotify ? 8 : 0);
     memcpy(p, s.ssid, strnlen(s.ssid, SSID_LEN - 1)); p += SSID_LEN;
     memcpy(p, s.pass, strnlen(s.pass, WPASS_LEN - 1)); p += WPASS_LEN;
     memcpy(p, s.host, strnlen(s.host, HOST_LEN - 1)); p += HOST_LEN;
@@ -35,6 +35,7 @@ bool settings_decode(const uint8_t *b, size_t len, Settings &out) {
     s.wifiOn = *p & 1;
     s.ipManual = *p & 2;
     s.webOn = *p & 4;
+    s.updNotify = *p & 8;
     p++;
     memcpy(s.ssid, p, SSID_LEN - 1); p += SSID_LEN;
     memcpy(s.pass, p, WPASS_LEN - 1); p += WPASS_LEN;

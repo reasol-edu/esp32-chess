@@ -5,9 +5,10 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 #include "config_host.h"
+#include "updater.h"
 #include "web_server.h"
 
-class NetService : public ConfigHost {
+class NetService : public ConfigHost, private RadioControl {
 public:
     void begin(GameFeed *game);
     Settings settings() override;
@@ -17,9 +18,13 @@ public:
     int net_aps(NetAp *out, int max) override;
     void factory_reset(bool everything) override { resetReq_ = everything ? 2 : 1; }
     WebStatus web_status() override { WebStatus w; w.up = web_.up(); w.viewers = web_.viewers(); return w; }
+    UpdStatus upd_status() override { return upd_.status(); }
+    void upd_check() override { upd_.check(); }
+    void upd_install(const char *tag) override { upd_.install(tag); }
     SysInfo sys_info() override;
 
 private:
+    bool radio_hold(bool on) override;
     void run();
     void store(const Settings &s);
     void radio_on();
@@ -50,5 +55,7 @@ private:
     int fails_ = 0;
     NetFail lastFail_ = NetFail::NONE;
     WebServer web_;
+    Updater upd_;
+    volatile bool hold_ = false, held_ = false;   // WiFi apagado mientras se escribe el firmware
     QueueHandle_t reasons_ = nullptr;    // motivos de desconexión, desde la tarea de eventos del WiFi
 };

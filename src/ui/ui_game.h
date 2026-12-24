@@ -2,6 +2,7 @@
 #pragma once
 #include <lvgl.h>
 #include "game_core.h"
+#include "net_game.h"
 
 // Puente con el motor de partida. En el dispositivo lo implementa GameService (tarea propia);
 // en el simulador y en los tests, un host síncrono sobre GameCore.
@@ -20,6 +21,14 @@ struct GameHost {
     virtual void clock(ClockState &c, bool &running) = 0;   // el reloj ahora mismo
     virtual void pause_clock(bool on) = 0;                  // hay una ventana delante del tablero
     virtual void stop_search() = 0;   // corta la búsqueda en curso; llamar DESPUÉS del post_* que la hace innecesaria
+    // Partida en red. En ella post_human_move, post_undo y post_resign pasan por las reglas entre los dos (deshacer solo pide permiso),
+    // y empezar o cargar otra partida la cierra.
+    virtual void net_open(const NewGameOpts &o) = 0;   // busca a alguien para una nueva; name1 = quien juega aquí, sea cual sea su color
+    virtual void net_wait() = 0;                       // …o para seguir la que hay en el tablero
+    virtual void net_close() = 0;
+    virtual void net_answer(bool yes) = 0;             // a quien pide sitio
+    virtual void net_order(NetOrder o) = 0;            // UNDO_YES, UNDO_NO o REMATCH, sobre la posición actual
+    virtual NetView net() = 0;
     // Copia el último snapshot publicado si es nuevo (distinto seq) y devuelve true.
     virtual bool poll(Snapshot &out) = 0;
 };

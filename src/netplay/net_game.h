@@ -2,7 +2,7 @@
 #pragma once
 #include "net_session.h"
 
-// Lo que saben de la partida en red la pantalla y los navegadores. Se compara campo a campo: sin punteros.
+// Lo que saben de la partida en red la pantalla y los navegadores.
 struct NetView {
     NetPhase phase = NetPhase::OFF;
     bool linked = false;                  // el otro está conectado ahora mismo
@@ -13,6 +13,11 @@ struct NetView {
     NetSide undoAsker = NetSide::NONE, undoRefused = NetSide::NONE;
     bool rematch[2] = {false, false};     // quién quiere la revancha: anfitrión, invitado
     char host[NAME_LEN] = "", guest[NAME_LEN] = "", ask[NAME_LEN] = "";
+    bool operator==(const NetView &o) const {
+        return phase == o.phase && linked == o.linked && asking == o.asking && fresh == o.fresh && hostWhite == o.hostWhite && minutes == o.minutes &&
+               undoAsker == o.undoAsker && undoRefused == o.undoRefused && rematch[0] == o.rematch[0] && rematch[1] == o.rematch[1] &&
+               !strcmp(host, o.host) && !strcmp(guest, o.guest) && !strcmp(ask, o.ask);
+    }
 };
 
 NetView net_view(const NetSession &n, const NewGameOpts &offer, const Snapshot &s);

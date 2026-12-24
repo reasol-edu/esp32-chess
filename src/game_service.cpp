@@ -1,9 +1,14 @@
 #include "game_service.h"
 #include <esp_random.h>
 
+static const uint32_t NET_REPLY_MS = 3000, NET_TICK_MS = 500;
+
+GameService::GameService() : session_([](void *o, size_t n) { esp_fill_random(o, n); }) {}
+
 void GameService::begin() {
     q_ = xQueueCreate(8, sizeof(Cmd));
     mu_ = xSemaphoreCreateMutex();
+    done_ = xSemaphoreCreateBinary();
     moves_ = (ce::Move *)heap_caps_malloc(VIEW_MAX_PLIES * sizeof(ce::Move), MALLOC_CAP_SPIRAM);
     core_.seed(esp_random());
     core_.setStore(&nvs_);
@@ -28,7 +33,15 @@ void GameService::post_resume() { Cmd c{}; c.type = RESUME; post(c); }
 
 // Pone el reloj al día; si a alguien se le acaba el tiempo, publica el final
 bool GameService::tick() {
-    core_.clockPause(pause_);
+    bool away;
+    {
+        Lock l(mu_);
+        bool asked = session_.asking();
+        session_.tick(millis());
+        if (asked != session_.asking()) netRev_++;
+        away = !session_.linked();
+    }
+    core_.clockPause(core_.snap().net ? away : pause_);   // en red no se para al abrir una ventana, sino cuando falta el otro
     bool fell = core_.clockTick(millis());
     if (fell) publish();
     else share_clock();
@@ -78,10 +91,12 @@ bool GameService::poll(Snapshot &out) {
 // Para la página web: cada quien lleva su `seen`, así que no interfiere con poll()
 bool GameService::view(uint32_t &seen, GameView &out) {
     xSemaphoreTake(mu_, portMAX_DELAY);
-    bool changed = moves_ && seen != pubSeq_;
+    const uint32_t now = pubSeq_ + netRev_;   // las dos solo crecen
+    bool changed = moves_ && seen != now;
     if (changed) {
-        seen = pubSeq_;
+        seen = now;
         view_from(out, pub_);
+        out.net = net_view(session_, offer_, pub_);
         memcpy(out.moves, moves_, out.plies * sizeof *moves_);
     }
     xSemaphoreGive(mu_);
@@ -95,9 +110,79 @@ void GameService::clock(ClockState &c, bool &running) {
     xSemaphoreGive(mu_);
 }
 
+// ── Partida en red ────────────────────────────────────────────────────────
+void GameService::net_open(const NewGameOpts &o) { Cmd c{}; c.type = NET_OPEN; c.opts = o; post(c); }
+void GameService::net_wait() { Cmd c{}; c.type = NET_WAIT; post(c); }
+void GameService::net_close() { Cmd c{}; c.type = NET_CLOSE; post(c); }
+void GameService::net_answer(bool yes) { Cmd c{}; c.type = NET_ANSWER; c.white = yes; post(c); }
+void GameService::net_order(NetOrder o) { Cmd c{}; c.type = NET_ORDER; c.net.order = o; post(c); }
+
+NetView GameService::net() { Lock l(mu_); return net_view(session_, offer_, pub_); }
+NetReply GameService::net_join(const char *name, uint32_t who, char key[NET_KEY_LEN]) {
+    Lock l(mu_);
+    netRev_++;
+    return session_.join(name, who, millis(), key);
+}
+void GameService::net_cancel(const char *key) { Lock l(mu_); session_.cancel(key); netRev_++; }
+NetSeat GameService::net_seat(const char *key) { Lock l(mu_); return session_.seat(key); }
+void GameService::net_link(const char *key, bool up) { Lock l(mu_); session_.link(key, up, millis()); netRev_++; }
+
+bool GameService::net_command(const char *key, const NetCmd &n, NetReply &r) {
+    if (net_seat(key) != NetSeat::GUEST) { r = NetReply::CLOSED; return true; }
+    Cmd c{};
+    c.type = NET_GUEST;
+    c.net = n;
+    c.ticket = ++ticket_;
+    xSemaphoreTake(done_, 0);   // un aviso que llegó tarde a la orden anterior
+    if (xQueueSend(q_, &c, pdMS_TO_TICKS(20)) != pdTRUE) return false;
+    for (uint32_t t0 = millis(), dt; (dt = millis() - t0) < NET_REPLY_MS;) {
+        if (xSemaphoreTake(done_, pdMS_TO_TICKS(NET_REPLY_MS - dt)) != pdTRUE) return false;
+        Lock l(mu_);
+        if (answered_ == c.ticket) { r = reply_; return true; }
+    }
+    return false;
+}
+
+void GameService::net_step(const NetStep &st) {   // solo la tarea del motor cambia offer_ y core_: aquí se leen sin cerrojo
+    if (st.act == NetDo::NONE) return;
+    char guest[NAME_LEN];
+    { Lock l(mu_); memcpy(guest, session_.guest_name(), NAME_LEN); }
+    NewGameOpts o = offer_;
+    if (st.act == NetDo::REMATCH) {   // con quien esté jugando ahora, aunque la partida viniera de un hueco
+        const Snapshot &s = core_.snap();
+        memcpy(o.name1, s.humanWhite ? s.name1 : s.name2, NAME_LEN);
+        o.clockMin = core_.clock().minutes;
+    }
+    if (!net_apply(core_, st, o, guest)) Serial.println("[chess] orden de red sin efecto");
+}
+
+NetReply GameService::net_do(NetSide from, const NetCmd &c) {
+    NetStep st;
+    { Lock l(mu_); st = session_.command(from, c, core_.snap()); netRev_++; }
+    net_step(st);
+    return st.reply;
+}
+
+NetReply GameService::host_order(NetOrder o, const ce::Move &m) {
+    NetCmd c;
+    c.order = o;
+    c.match = core_.snap().match;
+    c.ply = core_.snap().plies;
+    c.move = m;
+    return net_do(NetSide::HOST, c);
+}
+
+// Hay otra partida en el tablero: si es en red, se vuelve a buscar con quién seguirla
+void GameService::net_loaded() {
+    Lock l(mu_);
+    if (core_.snap().net) session_.reopen(); else session_.close();
+    netRev_++;
+}
+
 // Si le toca a la CPU: el snapshot anterior ya mostró "piensa..."; ahora busca y publica la jugada.
 void GameService::thinkIfNeeded() {
     if (!core_.cpuMayMove()) return;  // sin aviso de peligro pendiente
+    { Lock l(mu_); if (session_.phase() != NetPhase::OFF) return; }   // se busca a alguien: si se cancela, sigue
     uint32_t t0 = millis();
     core_.cpuMove();
     uint32_t dt = millis() - t0;
@@ -121,6 +206,7 @@ void GameService::run() {
         uint32_t idle = millis() - changed;
         uint32_t wait = !unsaved ? UINT32_MAX : idle < QUIET_MS ? QUIET_MS - idle : 0;
         if (core_.clockOn() && wait > CLOCK_MS) wait = CLOCK_MS;
+        if (session_.phase() != NetPhase::OFF && wait > NET_TICK_MS) wait = NET_TICK_MS;
         bool got = xQueueReceive(q_, &c, wait == UINT32_MAX ? portMAX_DELAY : pdMS_TO_TICKS(wait)) == pdTRUE;
         if (tick()) { unsaved = true; changed = millis(); }
         if (!got) {
@@ -129,18 +215,34 @@ void GameService::run() {
         }
         unsaved = true;
         switch (c.type) {
-            case NEW: core_.newGame(c.opts); break;
-            case MOVE: core_.humanMove(c.move); break;
-            case UNDO: core_.undo(); break;
+            case NEW: core_.newGame(c.opts); net_loaded(); break;
+            case MOVE: if (core_.snap().net) host_order(NetOrder::MOVE, c.move); else core_.humanMove(c.move); break;
+            case UNDO: if (core_.snap().net) host_order(NetOrder::UNDO_ASK); else core_.undo(); break;
             case HINT:  // si ya hay otra orden esperando (jugó sin esperar a la pista), la pista sobra
                 if (!uxQueueMessagesWaiting(q_)) core_.hint();
                 if (uxQueueMessagesWaiting(q_)) continue;
                 break;
             case CONFIRM: core_.confirm(); break;
-            case RESIGN: core_.resign(c.white); break;
+            case RESIGN: if (core_.snap().net) host_order(NetOrder::RESIGN); else core_.resign(c.white); break;
             case SAVE: core_.saveSlot(c.slot); break;
-            case LOAD: core_.loadSlot(c.slot); break;
-            case RESUME: core_.resumeAuto(); break;
+            case LOAD: if (core_.loadSlot(c.slot)) net_loaded(); break;
+            case RESUME: if (core_.resumeAuto()) net_loaded(); break;
+            case NET_OPEN: { Lock l(mu_); offer_ = c.opts; session_.open(c.opts.humanWhite); netRev_++; } break;
+            case NET_WAIT: if (core_.snap().net) net_loaded(); break;
+            case NET_CLOSE: { Lock l(mu_); session_.close(); netRev_++; } break;
+            case NET_ANSWER: {
+                NetStep st;
+                { Lock l(mu_); st = session_.answer(c.white, millis()); netRev_++; }
+                net_step(st);
+                break;
+            }
+            case NET_ORDER: host_order(c.net.order); break;
+            case NET_GUEST: {
+                NetReply r = net_do(NetSide::GUEST, c.net);
+                { Lock l(mu_); reply_ = r; answered_ = c.ticket; }
+                xSemaphoreGive(done_);
+                break;
+            }
             case DELETE_: core_.deleteSlot(c.slot); break;
         }
         publish();

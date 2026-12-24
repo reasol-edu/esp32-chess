@@ -212,7 +212,7 @@ void NetService::step_mdns() {
     bool want = net_status().state == NetState::CONNECTED;
     if (want == mdns_) return;
     if (want) {
-        if (MDNS.begin(cur_.host)) { mdns_ = true; if (cur_.webOn) MDNS.addService("http", "tcp", 80); }
+        if (MDNS.begin(cur_.host)) { mdns_ = true; if (cur_.webOn || cur_.playOn) MDNS.addService("http", "tcp", 80); }
     } else {
         MDNS.end();
         mdns_ = false;
@@ -243,12 +243,12 @@ void NetService::run() {
         if (save) store(s);
         bool net = strcmp(s.ssid, cur_.ssid) || strcmp(s.pass, cur_.pass) || s.ipManual != cur_.ipManual ||
                    (s.ipManual && (s.ip != cur_.ip || s.mask != cur_.mask || s.gw != cur_.gw || s.dns != cur_.dns));
-        bool host = strcmp(s.host, cur_.host) || s.webOn != cur_.webOn;   // también cambia lo que se anuncia
+        bool host = strcmp(s.host, cur_.host) || (s.webOn || s.playOn) != (cur_.webOn || cur_.playOn);   // también cambia lo que se anuncia
         cur_ = s;
         if (!cur_.wifiOn || hold_) {
             scanReq_ = false;
             scanSince_ = 0;
-            web_.want(false, cur_.webCode);
+            web_.want(false, false, cur_.webCode);
             if (radio_) radio_off();
             else if (net_status().state != NetState::OFF) set_state(NetState::OFF);
             radioRetry_ = millis();
@@ -269,11 +269,13 @@ void NetService::run() {
         step_connection();
         step_scan();
         step_mdns();
-        if (cur_.webOn != awake_) {   // sin el ahorro de energía del WiFi la página responde en 20 ms en vez de en 95
-            awake_ = cur_.webOn;
+        const bool web = cur_.webOn || cur_.playOn;
+        if (web != awake_) {   // sin el ahorro de energía del WiFi la página responde en 20 ms en vez de en 95
+            awake_ = web;
             WiFi.setSleep(!awake_);
         }
         upd_.auto_check(cur_.updNotify, net_status().state == NetState::CONNECTED);
-        web_.want(cur_.webOn && net_status().state == NetState::CONNECTED && !upd_.installing(), cur_.webCode);
+        const bool can = net_status().state == NetState::CONNECTED && !upd_.installing();
+        web_.want(can && cur_.webOn, can && cur_.playOn, cur_.webCode);
     }
 }

@@ -17,7 +17,7 @@ public:
     void net_scan() override { scanReq_ = true; }
     int net_aps(NetAp *out, int max) override;
     void factory_reset(bool everything) override { resetReq_ = everything ? 2 : 1; }
-    WebStatus web_status() override { WebStatus w; w.up = web_.up(); w.viewers = web_.viewers(); return w; }
+    WebStatus web_status() override { WebStatus w; w.up = web_.up(); w.viewers = web_.viewers(); w.playing = web_.playing(); return w; }
     UpdStatus upd_status() override { return upd_.status(); }
     void upd_check() override { upd_.check(); }
     void upd_install(const char *tag) override { upd_.install(tag); }

@@ -11,6 +11,7 @@
 
 class GameService : public GameHost, public GameFeed {
 public:
+    GameService();
     void begin();
     void post_new(const NewGameOpts &o) override;
     void post_human_move(const ce::Move &m) override;
@@ -27,10 +28,21 @@ public:
     bool view(uint32_t &seen, GameView &out) override;
     void clock(ClockState &c, bool &running) override;   // para la UI y para los espectadores
     void pause_clock(bool on) override { pause_ = on; }
+    void net_open(const NewGameOpts &o) override;
+    void net_wait() override;
+    void net_close() override;
+    void net_answer(bool yes) override;
+    void net_order(NetOrder o) override;
+    NetView net() override;
+    NetReply net_join(const char *name, uint32_t who, char key[NET_KEY_LEN]) override;
+    void net_cancel(const char *key) override;
+    NetSeat net_seat(const char *key) override;
+    void net_link(const char *key, bool up) override;
+    bool net_command(const char *key, const NetCmd &c, NetReply &r) override;
 
 private:
-    enum Type : uint8_t { NEW, MOVE, UNDO, HINT, CONFIRM, SAVE, LOAD, DELETE_, RESIGN, RESUME };
-    struct Cmd { Type type; bool white; ce::Move move; int slot; NewGameOpts opts; };
+    enum Type : uint8_t { NEW, MOVE, UNDO, HINT, CONFIRM, SAVE, LOAD, DELETE_, RESIGN, RESUME, NET_OPEN, NET_WAIT, NET_CLOSE, NET_ANSWER, NET_ORDER, NET_GUEST };
+    struct Cmd { Type type; bool white; ce::Move move; int slot; NewGameOpts opts; NetCmd net; uint32_t ticket; };
     static void taskEntry(void *self) { ((GameService *)self)->run(); }
     void run();
     void post(const Cmd &c);
@@ -39,6 +51,18 @@ private:
     void autosave();
     bool tick();
     void share_clock();
+    void net_step(const NetStep &st);
+    NetReply net_do(NetSide from, const NetCmd &c);
+    NetReply host_order(NetOrder o, const ce::Move &m = {0, 0, 0});
+    void net_loaded();
+    struct Lock { SemaphoreHandle_t m; Lock(SemaphoreHandle_t x) : m(x) { xSemaphoreTake(m, portMAX_DELAY); } ~Lock() { xSemaphoreGive(m); } };
+    NetSession session_;                   // protegida por mu_; las órdenes de la partida, solo desde la tarea del motor
+    NewGameOpts offer_;                    // lo que se ofrece al abrirla (protegido por mu_)
+    uint32_t netRev_ = 0;                  // cambia con ella
+    // Respuesta a la última orden del invitado: la pide la tarea del servidor, de una en una
+    uint32_t ticket_ = 0, answered_ = 0;
+    NetReply reply_ = NetReply::OK;
+    SemaphoreHandle_t done_ = nullptr;
     volatile bool pause_ = false;
     ClockState clock_;   // copia del reloj para quien pregunte (protegida por mu_)
     bool clockRunning_ = false;

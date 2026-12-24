@@ -37,22 +37,37 @@ struct SimHost : GameHost {
     GameCore core;
     SimHost() { core.setStore(&sim_store); }
     bool dirty = false, cpu_pending = false;
-    void post_new(const NewGameOpts &o) override { core.newGame(o); dirty = true; cpu_pending = core.cpuMayMove(); }
-    void post_resign(bool w) override { core.resign(w); dirty = true; }
+    void post_new(const NewGameOpts &o) override { core.newGame(o); loaded(); dirty = true; cpu_pending = core.cpuMayMove(); }
+    void post_resign(bool w) override { if (core.snap().net) { order(NetSide::HOST, NetOrder::RESIGN); return; } core.resign(w); dirty = true; }
     void load(const char *fen, bool w, int l) { core.loadFen(fen, w, l); dirty = true; cpu_pending = core.cpuMayMove(); }
-    void post_human_move(const ce::Move &m) override { if (core.humanMove(m)) { dirty = true; cpu_pending = core.cpuMayMove(); } }
-    void post_undo() override { if (core.undo()) { dirty = true; cpu_pending = core.cpuMayMove(); } }
+    void post_human_move(const ce::Move &m) override { if (core.snap().net) { order(NetSide::HOST, NetOrder::MOVE, m); return; } if (core.humanMove(m)) { dirty = true; cpu_pending = core.cpuMayMove(); } }
+    void post_undo() override { if (core.snap().net) { order(NetSide::HOST, NetOrder::UNDO_ASK); return; } if (core.undo()) { dirty = true; cpu_pending = core.cpuMayMove(); } }
     void post_hint() override { if (core.hint()) dirty = true; }
     void post_confirm() override { if (core.confirm()) { dirty = true; cpu_pending = core.cpuMayMove(); } }
     void post_save(int s) override { core.saveSlot(s); dirty = true; }
-    void post_load(int s) override { if (core.loadSlot(s)) cpu_pending = core.cpuMayMove(); dirty = true; }
+    void post_load(int s) override { if (core.loadSlot(s)) loaded(); cpu_pending = core.cpuMayMove(); dirty = true; }
     void post_delete(int s) override { core.deleteSlot(s); dirty = true; }
-    void post_resume() override { core.resumeAuto(); dirty = true; }
+    void post_resume() override { if (core.resumeAuto()) loaded(); dirty = true; }
+    // Partida en red: aquí el otro es la propia escena, con guest()
+    NetSession net_s{[](void *o, size_t n) { memset(o, 7 + (g_now & 63), n); }};
+    NewGameOpts offer;
+    char key[NET_KEY_LEN] = "";
+    void loaded() { if (core.snap().net) net_s.reopen(); else net_s.close(); }
+    void step(const NetStep &st) { net_apply(core, st, offer, net_s.guest_name()); dirty = true; }
+    void order(NetSide side, NetOrder o, const ce::Move &m = {0, 0, 0}) { NetCmd c; c.order = o; c.match = core.snap().match; c.ply = core.snap().plies; c.move = m; step(net_s.command(side, c, core.snap())); }
+    void net_open(const NewGameOpts &o) override { offer = o; net_s.open(o.humanWhite); dirty = true; }
+    void net_wait() override { loaded(); dirty = true; }
+    void net_close() override { net_s.close(); dirty = true; }
+    void net_answer(bool yes) override { step(net_s.answer(yes, g_now)); }
+    void net_order(NetOrder o) override { order(NetSide::HOST, o); }
+    NetView net() override { return net_view(net_s, offer, core.snap()); }
+    void ask(const char *name) { net_s.join(name, 1, g_now, key); net_s.link(key, true, g_now); }
     void clock(ClockState &c, bool &running) override { c = core.clock(); running = core.clockRunning(); }
-    void pause_clock(bool on) override { core.clockPause(on); }
+    void pause_clock(bool on) override { if (!core.snap().net) core.clockPause(on); }
     void left(int side, int ms) { ClockState c = core.clock(); c.left[side] = ms; core.setClock(c); }
     void stop_search() override {}
     bool poll(Snapshot &out) override {
+        if (core.snap().net) core.clockPause(!net_s.linked());
         if (core.clockTick(g_now)) dirty = true;
         if (dirty) { dirty = false; out = core.snap(); return true; }
         if (cpu_pending) { cpu_pending = false; core.cpuMove(); out = core.snap(); return true; }

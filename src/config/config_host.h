@@ -50,7 +50,7 @@ struct UpdStatus {
     UpdRelease rel[UPD_MAX];       // de la más nueva a la más antigua
 };
 
-struct WebStatus { bool up = false; int viewers = 0; };
+struct WebStatus { bool up = false; int viewers = 0; bool playing = false; };   // playing: hay una partida en red en marcha
 
 struct SysInfo { char radio[16] = ""; char chip[24] = ""; uint32_t ramFree = 0, psramFree = 0, uptime = 0; };
 

@@ -19,7 +19,7 @@ bool SaveWriter::begin(const SaveHeader &h) {
     if (cap_ < SAVE_HEADER_BYTES + 2) return ok_ = false;
     b_[0] = MAGIC;
     b_[1] = VERSION;
-    b_[2] = (h.humanWhite ? 1 : 0) | (h.coach ? 2 : 0) | (h.adaptive ? 4 : 0) | (h.twoPlayer ? 8 : 0);
+    b_[2] = (h.humanWhite ? 1 : 0) | (h.coach ? 2 : 0) | (h.adaptive ? 4 : 0) | (h.twoPlayer ? 8 : 0) | (h.net ? 16 : 0);
     b_[3] = h.level;
     b_[4] = (uint8_t)h.adj;
     b_[5] = 0;
@@ -60,6 +60,7 @@ bool SaveReader::parse(const uint8_t *b, size_t len) {
     h_.coach = b[2] & 2;
     h_.adaptive = b[2] & 4;
     h_.twoPlayer = b[2] & 8;
+    h_.net = h_.twoPlayer && (b[2] & 16);
     h_.level = b[3];
     h_.adj = (int8_t)b[4];
     h_.plies = n;

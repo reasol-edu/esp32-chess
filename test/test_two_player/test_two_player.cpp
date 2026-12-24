@@ -182,6 +182,56 @@ void test_clock_only_in_two_player_and_resets() {
     o.twoPlayer = true; o.clockMin = 0; g.newGame(o); g.humanMove(sq("e2", "e4")); TEST_ASSERT_FALSE(g.clockTick(99999999)); TEST_ASSERT_FALSE(g.over());
 }
 
+// ── Un jugador por red ──
+static NewGameOpts net(bool localWhite) { NewGameOpts o = two("Ana", "Luis"); o.net = true; o.match = 77; o.humanWhite = localWhite; return o; }
+
+void test_net_each_side_moves_its_colour() {
+    GameCore g; g.newGame(net(false));                      // aquí se juega con negras
+    TEST_ASSERT_TRUE(g.snap().net); TEST_ASSERT_TRUE(g.snap().twoPlayer); TEST_ASSERT_FALSE(g.snap().humanWhite); TEST_ASSERT_EQUAL(77, g.snap().match);
+    TEST_ASSERT_FALSE(g.cpuMayMove());
+    TEST_ASSERT_FALSE(g.humanMove(sq("e2", "e4")));         // no es su color
+    TEST_ASSERT_FALSE(g.remoteMove(sq("e2", "e5"), 0));     // ilegal
+    TEST_ASSERT_TRUE(g.remoteMove(sq("e2", "e4"), 0));
+    TEST_ASSERT_FALSE(g.remoteMove(sq("d2", "d4"), 0));     // repetida o tardía
+    TEST_ASSERT_FALSE(g.remoteMove(sq("e7", "e5"), 1));     // el turno es de este aparato
+    TEST_ASSERT_TRUE(g.humanMove(sq("e7", "e5")));
+    TEST_ASSERT_EQUAL(2, g.snap().plies);
+    TEST_ASSERT_FALSE(g.hint());
+    g.newGame(two("Ana", "Luis"));                          // la siguiente, local: todo vuelve a ser como antes
+    TEST_ASSERT_FALSE(g.snap().net); TEST_ASSERT_EQUAL(0, g.snap().match); TEST_ASSERT_TRUE(g.humanMove(sq("e2", "e4"))); TEST_ASSERT_TRUE(g.humanMove(sq("e7", "e5")));
+    TEST_ASSERT_FALSE(g.remoteMove(sq("d2", "d4"), 2));
+}
+
+void test_net_undo_returns_the_turn() {
+    GameCore g; g.newGame(net(true));
+    TEST_ASSERT_FALSE(g.undoFor(true, 0));
+    g.humanMove(sq("e2", "e4"));
+    TEST_ASSERT_FALSE(g.undo());                            // nunca por su cuenta
+    TEST_ASSERT_FALSE(g.undoFor(false, 1));                 // las negras no han jugado nada
+    g.remoteMove(sq("e7", "e5"), 1); g.humanMove(sq("g1", "f3"));
+    TEST_ASSERT_FALSE(g.undoFor(false, 2));                 // acordado para otra posición
+    TEST_ASSERT_TRUE(g.undoFor(false, 3)); TEST_ASSERT_EQUAL(1, g.snap().plies); TEST_ASSERT_FALSE(g.snap().whiteToMove);   // la suya y la respuesta
+    TEST_ASSERT_TRUE(g.undoFor(true, 1)); TEST_ASSERT_EQUAL(0, g.snap().plies);
+}
+
+void test_net_game_is_saved_and_needs_someone_to_continue() {
+    MemSaveStore st;
+    { GameCore g; g.setStore(&st); NewGameOpts o = two("Eva", ""); o.twoPlayer = false; o.level = 4; g.newGame(o);
+      o = net(false); o.clockMin = 10; g.newGame(o); g.remoteMove(sq("e2", "e4"), 0); g.humanMove(sq("e7", "e5"));
+      TEST_ASSERT_TRUE(g.saveSlot(1)); TEST_ASSERT_TRUE(g.autosave()); }
+    GameCore g; g.setStore(&st);
+    TEST_ASSERT_FALSE(g.snap().prefs.twoPlayer); TEST_ASSERT_EQUAL(4, g.snap().prefs.level);   // al encender, la última elección sin red
+    TEST_ASSERT_TRUE(g.snap().slots[1].net); TEST_ASSERT_TRUE(g.snap().resume.net);
+    TEST_ASSERT_TRUE(g.resumeAuto());
+    TEST_ASSERT_TRUE(g.snap().net); TEST_ASSERT_FALSE(g.snap().humanWhite); TEST_ASSERT_EQUAL(10, g.clock().minutes);
+    TEST_ASSERT_FALSE(g.remoteMove(sq("g1", "f3"), 2));     // aún no hay nadie
+    TEST_ASSERT_FALSE(g.attach(0)); TEST_ASSERT_TRUE(g.attach(5)); TEST_ASSERT_EQUAL(5, g.snap().match);
+    TEST_ASSERT_TRUE(g.remoteMove(sq("g1", "f3"), 2));
+    g.newGame(two("A", "B")); TEST_ASSERT_FALSE(g.attach(5));
+    uint8_t b[128]; SaveHeader h; h.net = true; h.twoPlayer = false; SaveWriter w(b, sizeof b); w.begin(h); size_t n = w.finish();
+    SaveReader r; TEST_ASSERT_TRUE(r.parse(b, n)); TEST_ASSERT_FALSE(r.header().net);   // sin dos jugadores no significa nada
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_sanitize_names);
@@ -197,5 +247,8 @@ int main() {
     RUN_TEST(test_clock_runs_for_side_to_move);
     RUN_TEST(test_flag_falls_and_undo_gives_a_minute);
     RUN_TEST(test_clock_only_in_two_player_and_resets);
+    RUN_TEST(test_net_each_side_moves_its_colour);
+    RUN_TEST(test_net_undo_returns_the_turn);
+    RUN_TEST(test_net_game_is_saved_and_needs_someone_to_continue);
     return UNITY_END();
 }

@@ -14,6 +14,7 @@ constexpr size_t SAVE_MAX_BYTES = SAVE_HEADER_BYTES + 2 * SAVE_MAX_PLIES + 2;
 
 struct SaveHeader {
     bool humanWhite = true, coach = true, adaptive = true, twoPlayer = false;
+    bool net = false;    // dos jugadores por red; humanWhite es el color de este aparato. La 0.2.0 no lo mira y la abre como local
     uint8_t level = 0;
     int8_t adj = 0;      // ajuste del modo adaptable
     uint16_t plies = 0;
@@ -24,7 +25,7 @@ struct SaveHeader {
 struct SlotInfo {
     bool used = false;
     bool humanWhite = true;
-    bool twoPlayer = false;
+    bool twoPlayer = false, net = false;
     uint8_t level = 0;
     uint16_t plies = 0;
     char name1[NAME_LEN] = {0}, name2[NAME_LEN] = {0};

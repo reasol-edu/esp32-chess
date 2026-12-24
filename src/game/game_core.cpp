@@ -26,6 +26,8 @@ void GameCore::refresh() {
     snap_.clock = clock_;
     snap_.canUndo = canUndo();
     snap_.twoPlayer = twoPlayer_;
+    snap_.net = net_;
+    snap_.match = match_;
     memcpy(snap_.name1, name1_, NAME_LEN);
     memcpy(snap_.name2, name2_, NAME_LEN);
     snap_.prefs = prefs_;
@@ -76,8 +78,10 @@ void GameCore::newGame(const NewGameOpts &o) {
     snap_.game++;
     autoMine_ = false;  // el registro automático sigue siendo el de la partida anterior hasta que en esta se juegue algo
     endDelta_ = 0;
-    twoPlayer_ = o.twoPlayer;
-    snap_.humanWhite = twoPlayer_ ? true : o.humanWhite;
+    twoPlayer_ = o.twoPlayer || o.net;
+    net_ = o.net;
+    match_ = net_ ? o.match : 0;
+    snap_.humanWhite = twoPlayer_ && !net_ ? true : o.humanWhite;
     snap_.level = o.level < 0 ? 0 : (o.level >= LEVEL_COUNT ? LEVEL_COUNT - 1 : o.level);
     coach_ = twoPlayer_ ? false : o.coach;      // sin avisos ni adaptación entre dos personas
     adaptive_ = twoPlayer_ ? false : o.adaptive;
@@ -90,6 +94,7 @@ void GameCore::newGame(const NewGameOpts &o) {
     event_ = 0;
     ad_.cooldown = 0;  // el ajuste (adj) se conserva entre partidas
     clockStart(twoPlayer_ ? o.clockMin : 0);
+    if (net_) { refresh(); return; }   // al arrancar no habría con quién jugarla: se recuerda la elección anterior
     // Recordar lo elegido para el próximo arranque
     prefs_.humanWhite = o.humanWhite;
     prefs_.level = (uint8_t)snap_.level;
@@ -196,7 +201,17 @@ bool GameCore::loadFen(const char *fen, bool humanWhite, int level) {
     return true;
 }
 
-bool GameCore::humanMove(const ce::Move &m) {
+bool GameCore::humanMove(const ce::Move &m) { return !(net_ && !localTurn()) && personMove(m); }
+bool GameCore::remoteMove(const ce::Move &m, int ply) { return match_ && ply == ce::plies() && !localTurn() && personMove(m); }
+
+bool GameCore::attach(uint32_t match) {
+    if (!net_ || !match) return false;
+    match_ = match;
+    refresh();
+    return true;
+}
+
+bool GameCore::personMove(const ce::Move &m) {
     int before = material_balance(snap_.humanWhite);
     if (!humanToMove() || !ce::play(m)) return false;
     awaiting_ = false;
@@ -233,11 +248,22 @@ bool GameCore::canUndo() const {
 }
 
 bool GameCore::undo() {
-    if (!canUndo()) return false;
+    if (net_ || !canUndo()) return false;
     // Con el aviso pendiente (o si ya le toca a la CPU) solo se retira la jugada del humano;
     // en su turno se retiran la respuesta de la CPU y su jugada anterior.
     // También vale con la partida terminada: si el mate lo dio el humano, basta con retirar esa jugada.
-    int n = (twoPlayer_ || snap_.whiteToMove != snap_.humanWhite) ? 1 : 2;
+    takeBack((twoPlayer_ || snap_.whiteToMove != snap_.humanWhite) ? 1 : 2);
+    return true;
+}
+
+bool GameCore::undoFor(bool white, int ply) {
+    int n = snap_.whiteToMove == white ? 2 : 1;   // si ya le toca, también la respuesta del otro
+    if (!match_ || ply != ce::plies() || ply < n) return false;
+    takeBack(n);
+    return true;
+}
+
+void GameCore::takeBack(int n) {
     ad_.adj -= endDelta_;
     endDelta_ = 0;
     resigned_ = 0;
@@ -247,7 +273,6 @@ bool GameCore::undo() {
     awaiting_ = false;
     ended_ = false;
     refresh();
-    return true;
 }
 
 bool GameCore::hint() {
@@ -271,6 +296,7 @@ static SlotInfo slot_info(const uint8_t *buf, size_t len) {
     s.used = true;
     s.humanWhite = h.humanWhite;
     s.twoPlayer = h.twoPlayer;
+    s.net = h.net;
     memcpy(s.name1, h.name1, NAME_LEN);
     memcpy(s.name2, h.name2, NAME_LEN);
     s.level = h.level;
@@ -298,6 +324,7 @@ size_t GameCore::encodeGame(uint8_t *buf) {
     h.level = (uint8_t)snap_.level;
     h.adj = (int8_t)ad_.adj;
     h.twoPlayer = twoPlayer_;
+    h.net = net_;
     memcpy(h.name1, name1_, NAME_LEN);
     memcpy(h.name2, name2_, NAME_LEN);
     SaveWriter w(buf, SAVE_MAX_BYTES);
@@ -332,6 +359,8 @@ bool GameCore::decodeGame(const uint8_t *buf, size_t len) {
         snap_.humanWhite = h.humanWhite;
         snap_.level = h.level < LEVEL_COUNT ? h.level : LEVEL_COUNT - 1;
         twoPlayer_ = h.twoPlayer;
+        net_ = h.net;
+        match_ = 0;
         coach_ = h.coach && !twoPlayer_;
         adaptive_ = h.adaptive && !twoPlayer_;
         memcpy(name1_, h.name1, NAME_LEN);

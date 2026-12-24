@@ -16,7 +16,9 @@ struct NewGameOpts {
     bool coach = true, adaptive = true;
     bool faceToFace = true;                        // solo UI (dos jugadores): se recuerda entre arranques
     uint8_t clockMin = 0;                          // solo UI (dos jugadores): minutos de reloj, 0 = sin reloj
-    bool twoPlayer = false;                        // dos jugadores en el mismo dispositivo, sin CPU
+    bool twoPlayer = false;                        // dos personas, sin CPU
+    bool net = false;                              // y una de ellas por red (implica twoPlayer): humanWhite es el color de este aparato
+    uint32_t match = 0;                            // identificador de la partida en red (aleatorio, distinto de 0)
     char name1[NAME_LEN] = {0}, name2[NAME_LEN] = {0};  // jugador 1 (blancas en 2 jugadores) y jugador 2
 };
 
@@ -41,6 +43,8 @@ struct Snapshot {
     int adaptEvent;  // −1 afloja, +1 aprieta (solo en el snapshot que lo provoca)
     SlotInfo slots[SAVE_SLOTS];  // resumen de las partidas guardadas
     bool twoPlayer;
+    bool net;        // un color lo juega alguien por red; el de este aparato es humanWhite
+    uint32_t match;  // identificador de la partida en red; 0 = no hay nadie al otro lado (p. ej. recién cargada)
     bool canUndo;    // hay alguna jugada de una persona que retirar
     bool over;       // fin de partida (mate, tablas o rendición)
     int resigned;    // 0 nadie, 1 se rindieron las blancas, 2 las negras
@@ -79,9 +83,13 @@ public:
     bool autosave();
     bool resumeAuto();          // recupera la partida interrumpida
     bool over() const { return snap_.status >= ce::ST_MATE || resigned_ != 0; }
-    bool humanMove(const ce::Move &m);  // jugada del humano (debe ser legal)
+    bool humanMove(const ce::Move &m);  // jugada hecha en este aparato (debe ser legal y de su color)
+    // Partida en red. `ply` son las jugadas que había al dar la orden: si ya no cuadra, llega tarde o repetida y no se hace nada.
+    bool remoteMove(const ce::Move &m, int ply);
+    bool undoFor(bool white, int ply);  // deshace hasta devolver el turno a ese bando (acordado entre los dos)
+    bool attach(uint32_t match);        // vuelve a haber alguien al otro lado de una partida en red cargada o interrumpida
     bool cpuMove(ce::Move *played = nullptr);  // calcula y juega la respuesta de la CPU
-    bool undo();                        // deshace hasta devolver el turno al humano
+    bool undo();                        // deshace hasta devolver el turno al humano (en red, solo con undoFor)
     bool hint();                        // calcula una pista para el humano
     void stopSearch() { ce::stop(); }
     const Snapshot &snap() const { return snap_; }
@@ -118,7 +126,11 @@ private:
     bool autoMine_ = false;  // ese registro es de la partida en curso, no de una anterior
     SaveStore *store_ = nullptr;
     SlotInfo slots_[SAVE_SLOTS];
-    bool fromFen_ = false, twoPlayer_ = false;
+    bool fromFen_ = false, twoPlayer_ = false, net_ = false;
+    uint32_t match_ = 0;
+    bool personMove(const ce::Move &m);
+    void takeBack(int n);
+    bool localTurn() const { return snap_.whiteToMove == snap_.humanWhite; }
     int resigned_ = 0;
     char name1_[NAME_LEN] = {0}, name2_[NAME_LEN] = {0};
     GamePrefs prefs_;

@@ -98,6 +98,8 @@ void ppa_fx_init() {
     ppa_unregister_client(cli);
     if (ok) {
         active = true;
+        heap_caps_free(src);  // solo hacía falta como origen de las operaciones (es bufs[0])
+        bufs[0] = bufs[--nbuf];
         Serial.printf("[PPA] 24 sprites generados con SRM en %lld us\n", (long long)(esp_timer_get_time() - t0));
     } else {
         for (int i = 0; i < nbuf; i++) heap_caps_free(bufs[i]);

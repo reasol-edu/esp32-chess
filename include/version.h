@@ -1,6 +1,6 @@
 #pragma once
 // Versión del firmware. Al publicar, la etiqueta de la release tiene que ser "v" + esta (lo comprueba la Action).
-#define APP_VERSION "0.2.0-dev"
+#define APP_VERSION "0.2.0"
 // Súbelo solo si las versiones anteriores no sabrían leer lo que guarda esta (partidas, preferencias o ajustes): impide volver a ellas.
 #define DATA_MODEL_VERSION 1
 // Primera versión con actualizador: a las anteriores no se puede volver desde el aparato, porque de ahí no se sale sin cable.

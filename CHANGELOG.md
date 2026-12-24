@@ -3,7 +3,7 @@
 Todos los cambios relevantes del proyecto. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y las versiones, [SemVer](https://semver.org/lang/es/).
 
-## [Sin publicar]
+## [0.2.0] - 2026-12-24
 
 ### Añadido
 
@@ -77,4 +77,5 @@ Primera versión probada en la placa Guition JC1060P470 (ESP32-P4 rev v3.2, pane
 - Tocar una casilla de destino no movía la pieza: los puntos y aros absorbían el toque. Ahora no son pulsables. La lectura del táctil va en su propia tarea.
 - `pio run -t upload` falla con el esptool 5.2 que trae PlatformIO en chips v3.2; se documenta el uso de esptool 5.3.
 
+[0.2.0]: https://github.com/reasol-edu/esp32-chess/releases/tag/v0.2.0
 [0.1.0]: https://github.com/reasol-edu/esp32-chess/releases/tag/v0.1.0

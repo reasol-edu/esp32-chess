@@ -8,7 +8,7 @@ void GameService::begin() {
     core_.setStore(&nvs_);
     core_.newGameFromPrefs();  // la última elección (modo, nivel, nombres…) sobrevive al reinicio
     publish();
-    // Núcleo 1: LVGL y la E/S corren en el 0. Pila generosa: la búsqueda es recursiva.
+    // Núcleo 1: LVGL y la E/S corren en el 0 (loop() va ahí por -DARDUINO_RUNNING_CORE=0 en platformio.ini). Pila generosa: la búsqueda es recursiva.
     xTaskCreatePinnedToCore(taskEntry, "chess", 24 * 1024, this, 1, nullptr, 1);
 }
 

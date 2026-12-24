@@ -69,7 +69,8 @@ void setup() {
     ppa_fx_init();
     service.begin();
     ui_game_create(lv_screen_active(), &service);
-    Serial.printf("LVGL %d.%d.%d PPA=%d sprites_ppa=%d\n", LVGL_VERSION_MAJOR, LVGL_VERSION_MINOR, LVGL_VERSION_PATCH, (int)LV_USE_PPA, (int)ppa_fx_active());
+    Serial.printf("LVGL %d.%d.%d PPA=%d sprites_ppa=%d nucleo_ui=%d ram_libre=%u psram_libre=%u\n", LVGL_VERSION_MAJOR, LVGL_VERSION_MINOR, LVGL_VERSION_PATCH, (int)LV_USE_PPA, (int)ppa_fx_active(),
+                  (int)xPortGetCoreID(), (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
 }
 
 void loop() {

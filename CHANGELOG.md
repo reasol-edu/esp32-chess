@@ -7,6 +7,10 @@ y las versiones, [SemVer](https://semver.org/lang/es/).
 
 ### Añadido
 
+- Configuración con tarjetas (botón del engranaje en la ventana de nueva partida): WiFi, PIN, restablecer y acerca de.
+- Conexión WiFi opcional, apagada de fábrica, a través del ESP32-C6 de la placa: búsqueda de redes, IP automática o a mano y nombre mDNS (`ajedrez.local`).
+- PIN opcional de 4 cifras para entrar en la configuración, con espera tras 5 fallos. Encender con el dedo puesto 10 s permite borrarlo todo si se olvida.
+- Restablecer los valores de fábrica: solo los ajustes, o también partidas y nombres.
 - Guardado automático de la partida en curso tras cada turno, con el reloj incluido. Al encender se ofrece seguirla. No ocupa ninguno de los tres huecos y solo escribe en la flash si la partida ha cambiado.
 - Botón *Volver* en la ventana de nueva partida (si hay una en curso) y en la de coronación: tocar *Nueva* sin querer ya no obliga a perder la partida.
 - *Deshacer* funciona también después del mate o de las tablas, y revierte el ajuste del modo adaptable de esa partida.

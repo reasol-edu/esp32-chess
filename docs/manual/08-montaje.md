@@ -63,6 +63,7 @@ src/game_service.*         Tarea del motor (núcleo 1) y cola de órdenes
 src/game/                  Lógica de partida (GameCore), niveles, aviso de peligro, modo adaptable y formato de guardado; sin LVGL ni FreeRTOS
 src/net_service.*          Tarea de red (núcleo 0): WiFi por el ESP32-C6, mDNS y ajustes en NVS
 src/config/                Ajustes, PIN, IP y lista de redes: lógica pura, sin LVGL ni WiFi
+src/ui/ui_config.cpp       Pantallas de configuración
 src/save_store_nvs.*       Almacén de partidas guardadas en NVS
 src/engine/                Motor de ajedrez adaptado como librería (namespace ce)
 src/ui/ui_game.cpp         Pantalla de juego: tablero, paneles (1 y 2 jugadores), diálogos, teclado de nombres, confeti

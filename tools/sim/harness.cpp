@@ -4,6 +4,7 @@
 #include <string.h>
 #include <string>
 #include "ui_game.h"
+#include "ui_config.h"
 #include "ppa_fx.h"
 
 // ── Stubs del PPA (el simulador escala por software) ──
@@ -58,6 +59,42 @@ struct SimHost : GameHost {
 };
 static SimHost host;
 
+// Red de mentira: buscar tarda 1 s, conectar 1,5 s y la contraseña buena es «ajedrez123»
+struct SimConfig : ConfigHost {
+    Settings s;
+    NetStatus n;
+    int resets = 0;
+    uint32_t scanAt = 0, connAt = 0;
+    void go() { n.state = !s.wifiOn ? NetState::OFF : s.ssid[0] ? NetState::CONNECTING : NetState::IDLE; n.ip = 0; connAt = g_now; }
+    Settings settings() override { return s; }
+    void apply(const Settings &x) override {
+        bool net = strcmp(x.ssid, s.ssid) || strcmp(x.pass, s.pass) || x.wifiOn != s.wifiOn || x.ipManual != s.ipManual;
+        s = x;
+        if (net) go();
+    }
+    NetStatus net_status() override {
+        strcpy(n.mac, "7C:0C:5F:00:00:01");
+        if (n.scanning && g_now - scanAt > 1000) { n.scanning = false; n.scanSeq++; }
+        if (n.state == NetState::CONNECTING && g_now - connAt > 1500) {
+            bool ok = !strcmp(s.pass, "ajedrez123");
+            n.state = ok ? NetState::CONNECTED : NetState::FAILED;
+            n.fail = ok ? NetFail::NONE : NetFail::PASSWORD;
+            n.ip = s.ipManual ? s.ip : 0xC0A80132; n.mask = 0xFFFFFF00; n.gw = n.dns = 0xC0A80101; n.rssi = -58;
+        }
+        return n;
+    }
+    void net_scan() override { n.scanning = true; scanAt = g_now; }
+    int net_aps(NetAp *o, int max) override {
+        static const struct { const char *s; int r; bool sec; } V[] = {{"CASA-ANA", -52, true}, {"COLEGIO-AULAS", -63, true}, {"Biblioteca municipal de la villa", -70, false}, {"MOVISTAR_1234", -74, true}, {"vecinos", -86, true}, {"TALLER", -88, true}};
+        int k = 0;
+        for (auto &v : V) if (k < max) net_ap_add(o, k, v.s, v.r, v.sec);
+        return k;
+    }
+    void factory_reset(bool all) override { resets += all ? 100 : 1; s = Settings(); go(); }
+    SysInfo sys_info() override { SysInfo i; strcpy(i.radio, "2.3.2"); strcpy(i.chip, "ESP32-P4 v3.2"); i.ramFree = 231960; i.psramFree = 29241960; i.uptime = 5000; return i; }
+};
+static SimConfig cfg;
+
 static void click(int x, int y) { tx = x; ty = y; run(120); tx = -1; ty = -1; run(120); }
 static int sq(const char *s) { return (8 - (s[1] - '0')) * 8 + (s[0] - 'a'); }
 // Deja una partida a medias en el almacén y «reinicia» el aparato
@@ -110,10 +147,46 @@ int main(int argc, char **argv) {
     lv_obj_t *scr = lv_obj_create(nullptr);
     lv_screen_load(scr);
     if (scene.rfind("resume", 0) == 0) interrupted(scene.find("two") != std::string::npos);
+    ui_config_create(&cfg);
+    if (scene.rfind("cfg_net", 0) == 0) { cfg.s.wifiOn = true; strcpy(cfg.s.ssid, "CASA-ANA"); strcpy(cfg.s.pass, "ajedrez123"); cfg.go(); }
+    if (scene.rfind("cfg_lock", 0) == 0) strcpy(cfg.s.pin, "1234");
+    if (scene.rfind("hold", 0) == 0) { tx = 674; ty = 425; }   // dedo puesto al encender
     ui_game_create(scr, &host);
+    ui_config_watch_boot_hold();
     run(300);
 
-    if (scene == "resume" || scene == "resume_two") {          // pregunta al encender
+    auto page = [](const char *p) { ui_game_debug_tap("config"); run(300); ui_config_debug_open(p); run(700); };
+    auto pin = [](const char *p) { for (; *p; p++) { int d = *p == '0' ? 10 : *p - '1'; click(262 + 60 + (d % 3) * 166 - 40, 236 + (d / 3) * 98); } };
+    if (scene == "hold") run(5000);
+    else if (scene == "hold_ask") { run(11000); tx = ty = -1; run(300); }
+    else if (scene == "hold_all") { run(11000); tx = ty = -1; run(300); click(700, 365); run(200); printf("borrados=%d\n", cfg.resets); }
+    else if (scene == "hold_no") { run(3000); tx = ty = -1; run(500); printf("borrados=%d\n", cfg.resets); }
+    else if (scene == "cfg" || scene == "cfg_net") { click(932, 50); run(2200); }              // con el botón de verdad
+    else if (scene == "cfg_back") { click(932, 50); run(500); click(70, 47); run(400); }
+    else if (scene == "cfg_wifi_off") page("wifi");
+    else if (scene == "cfg_wifi_on") { page("wifi"); click(360, 153); run(2500); }
+    else if (scene == "cfg_net_wifi") { page("wifi"); run(2500); }
+    else if (scene == "cfg_wifi_pass" || scene == "cfg_wifi_bad") {
+        page("wifi"); click(360, 153); run(2500); click(600, 290); run(400);
+        for (int i = 0; i < (scene == "cfg_wifi_bad" ? 8 : 5); i++) click(50 + i * 102, 250);
+        if (scene == "cfg_wifi_bad") { click(900, 565); run(2600); }
+    }
+    else if (scene == "cfg_net_host") { page("wifi"); click(220, 430); run(300); }
+    else if (scene == "cfg_net_forget") { page("wifi"); click(330, 520); run(300); }
+    else if (scene == "cfg_net_ip") { page("wifi"); run(1500); ui_config_debug_open("ip"); run(200); click(750, 160); run(300); }
+    else if (scene == "cfg_net_ipedit") { page("wifi"); run(1500); ui_config_debug_open("ip"); run(200); click(750, 160); run(300); click(750, 240); run(300); }
+    else if (scene == "cfg_pin") page("pin");
+    else if (scene == "cfg_pin_new") { page("pin"); click(512, 470); run(200); pin("12"); }
+    else if (scene == "cfg_pin_set") { page("pin"); click(512, 470); run(200); pin("1234"); run(100); pin("1234"); run(300); printf("pin=%s\n", cfg.s.pin); }
+    else if (scene == "cfg_lock") { click(932, 50); run(300); }
+    else if (scene == "cfg_lock_ok") { click(932, 50); run(300); pin("1234"); run(600); }
+    else if (scene == "cfg_lock_wait") { click(932, 50); run(300); for (int i = 0; i < 5; i++) pin("9999"); run(2000); }
+    else if (scene == "cfg_lock_idle") { click(932, 50); run(300); pin("1234"); run(125000); }
+    else if (scene == "cfg_reset") page("reset");
+    else if (scene == "cfg_reset_ask") { page("reset"); click(830, 460); run(300); }
+    else if (scene == "cfg_lock_reset") { click(932, 50); run(300); pin("1234"); run(300); ui_config_debug_open("reset"); run(300); click(830, 220); run(300); click(700, 440); run(300); pin("1234"); run(600); printf("borrados=%d pin='%s'\n", cfg.resets, cfg.s.pin); }
+    else if (scene == "cfg_about") page("about");
+    else if (scene == "resume" || scene == "resume_two") {          // pregunta al encender
     } else if (scene == "resume_go" || scene == "resume_two_go") { click(674, 425); run(1500);
     } else if (scene == "resume_other") { click(350, 425); run(300);
     } else if (scene == "resume_back") { click(350, 425); run(300); click(884, 50); run(300);

@@ -1,5 +1,6 @@
 #include "ui_game.h"
 #include "ui_avatar.h"
+#include "ui_config.h"
 #include "pieces.h"
 #include "ppa_fx.h"
 #include <stdio.h>
@@ -65,6 +66,7 @@ static bool hint_wait;                      // pista pedida y aún sin respuesta
 static bool wait_new;                       // partida nueva pedida: se ignoran los snapshots de la anterior (wait_game)
 static uint32_t wait_game;
 static lv_obj_t *back_btn;                  // "Volver" del diálogo de nueva partida
+static bool cfg_open;                       // la configuración tapa el juego
 static bool spin_on;                        // la CPU piensa o se busca una pista
 
 // Modo dos jugadores
@@ -327,7 +329,7 @@ static const char *pname(int i) {
     return n[0] ? n : (i == 0 ? "Blancas" : "Negras");
 }
 static bool dialogs_closed() {
-    return lv_obj_has_flag(dlg_new, LV_OBJ_FLAG_HIDDEN) && lv_obj_has_flag(dlg_promo, LV_OBJ_FLAG_HIDDEN) &&
+    return !cfg_open && lv_obj_has_flag(dlg_new, LV_OBJ_FLAG_HIDDEN) && lv_obj_has_flag(dlg_promo, LV_OBJ_FLAG_HIDDEN) &&
            lv_obj_has_flag(dlg_slots, LV_OBJ_FLAG_HIDDEN) && lv_obj_has_flag(dlg_resume, LV_OBJ_FLAG_HIDDEN) && lv_obj_has_flag(dlg_name, LV_OBJ_FLAG_HIDDEN);
 }
 // Girando detrás de un diálogo obligaría a repintar la pantalla entera (unos 130 ms en la placa) sin parar
@@ -698,16 +700,27 @@ static void paint_dialog() {
 static void layout_back_button() {
     bool on = have_snap && (snap.canUndo || resume_offer);
     if (on) lv_obj_remove_flag(back_btn, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(back_btn, LV_OBJ_FLAG_HIDDEN);
-    int w = on ? 352 : 440;
+    int w = on ? 321 : 406;   // caben también Volver y el botón de configuración
     for (int i = 0; i < 2; i++) {
         lv_obj_set_width(mode_btn[i], w);
-        lv_obj_set_x(mode_btn[i], 38 + i * (w + 20));
+        lv_obj_set_x(mode_btn[i], 38 + i * (w + 14));
     }
 }
 static void on_back(lv_event_t *) {
     lv_obj_add_flag(dlg_new, LV_OBJ_FLAG_HIDDEN);
     if (resume_offer) lv_obj_remove_flag(dlg_resume, LV_OBJ_FLAG_HIDDEN);
     update_buttons();
+}
+
+static void config_closed() {
+    cfg_open = false;
+    refresh_dialog();
+}
+static void on_config(lv_event_t *) {
+    cfg_open = true;
+    lv_obj_add_flag(dlg_new, LV_OBJ_FLAG_HIDDEN);
+    update_buttons();
+    ui_config_open(config_closed);
 }
 
 static void refresh_dialog() {
@@ -878,7 +891,8 @@ static void build_new_dialog() {
     lv_obj_set_style_border_color(p, C(0x4A4780), 0);
     mode_btn[0] = button(p, "Contra la máquina", 0xFFB300, 38, 12, 440, 60, on_mode, (void *)0);
     mode_btn[1] = button(p, "Dos jugadores", 0x4A4780, 498, 12, 440, 60, on_mode, (void *)1);
-    back_btn = button(p, "Volver", 0x3F8CE6, 782, 12, 156, 60, on_back);
+    back_btn = button(p, "Volver", 0x3F8CE6, 708, 12, 156, 60, on_back);
+    button(p, LV_SYMBOL_SETTINGS, 0x4A4780, 878, 12, 60, 60, on_config);
 
     // — Un jugador: mascota, color, nombre y ayudas —
     group_box(&grp_one, p);
@@ -1567,6 +1581,7 @@ void ui_game_debug_tap(const char *w) {
     else if (!strncmp(w, "resign:", 7)) resign_action(atoi(w + 7));
     else if (!strcmp(w, "banner")) banner_cb(nullptr);
     else if (!strcmp(w, "back")) on_back(nullptr);
+    else if (!strcmp(w, "config")) on_config(nullptr);
     else if (!strcmp(w, "resume")) on_resume(nullptr);
     else if (!strcmp(w, "other")) on_resume_other(nullptr);
 }

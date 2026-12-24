@@ -6,6 +6,8 @@
 #include "ui_game.h"
 #include "ppa_fx.h"
 #include "game_service.h"
+#include "net_service.h"
+#include "ui_config.h"
 
 #define TFT_BL 23
 
@@ -29,6 +31,7 @@ Arduino_GFX *gfx = new Arduino_DSI_Display(
     SCREEN_WIDTH, SCREEN_HEIGHT, dsipanel, 0 /* rotation */, true /* auto_flush */, PANEL_RST, PANEL_INIT);
 
 static GameService service;
+static NetService net;
 static uint8_t *fb_lvgl;
 
 static void flush_cb(lv_display_t *d, const lv_area_t *a, uint8_t *px) {
@@ -68,7 +71,10 @@ void setup() {
 
     ppa_fx_init();
     service.begin();
+    net.begin();
+    ui_config_create(&net);
     ui_game_create(lv_screen_active(), &service);
+    ui_config_watch_boot_hold();
     Serial.printf("LVGL %d.%d.%d PPA=%d sprites_ppa=%d nucleo_ui=%d ram_libre=%u psram_libre=%u\n", LVGL_VERSION_MAJOR, LVGL_VERSION_MINOR, LVGL_VERSION_PATCH, (int)LV_USE_PPA, (int)ppa_fx_active(),
                   (int)xPortGetCoreID(), (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
 }

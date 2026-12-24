@@ -28,4 +28,4 @@ void ui_game_create(lv_obj_t *screen, GameHost *host);
 // Solo simulador/tests: acciones sintéticas.
 void ui_game_debug_tap_square(int sq);
 void ui_game_debug_open_new_dialog();
-void ui_game_debug_tap(const char *what);  // "undo" | "hint" | "new" | "play" | "lvl:N" | "white" | "black" | "coach" | "adapt" | "mode:1|2" | "name:N:texto" | "edit:N" | "resign:N" | "slots" | "save:N" | "load:N" | "del:N" | "promo:q|r|b|n" | "resume" | "other"
+void ui_game_debug_tap(const char *what);  // "undo" | "hint" | "new" | "play" | "lvl:N" | "white" | "black" | "coach" | "adapt" | "mode:1|2" | "name:N:texto" | "edit:N" | "resign:N" | "slots" | "save:N" | "load:N" | "del:N" | "promo:q|r|b|n" | "resume" | "other" | "config"

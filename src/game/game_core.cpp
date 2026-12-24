@@ -20,6 +20,7 @@ void GameCore::refresh() {
     snap_.hasLast = ce::lastMove(snap_.last);
     snap_.over = snap_.status >= ce::ST_MATE || resigned_ != 0;
     snap_.resigned = resigned_;
+    snap_.canUndo = canUndo();
     snap_.twoPlayer = twoPlayer_;
     memcpy(snap_.name1, name1_, NAME_LEN);
     memcpy(snap_.name2, name2_, NAME_LEN);
@@ -68,6 +69,8 @@ void GameCore::newGame(bool humanWhite, int level, bool coach, bool adaptive) {
 
 void GameCore::newGame(const NewGameOpts &o) {
     ce::newGame();
+    snap_.game++;
+    endDelta_ = 0;
     twoPlayer_ = o.twoPlayer;
     snap_.humanWhite = twoPlayer_ ? true : o.humanWhite;
     snap_.level = o.level < 0 ? 0 : (o.level >= LEVEL_COUNT ? LEVEL_COUNT - 1 : o.level);
@@ -126,10 +129,17 @@ bool GameCore::resign(bool white) {
     if (over() || ce::plies() == 0) return false;
     resigned_ = white ? 1 : 2;
     awaiting_ = false;
-    if (!ended_ && adaptive_ && !twoPlayer_) ad_.onGameEnd(white != snap_.humanWhite, white == snap_.humanWhite);
+    if (!ended_ && !twoPlayer_) applyResult(white != snap_.humanWhite, white == snap_.humanWhite);
     ended_ = true;
     refresh();
     return true;
+}
+
+void GameCore::applyResult(bool humanWon, bool humanLost) {
+    if (!adaptive_) return;
+    int before = ad_.adj;
+    ad_.onGameEnd(humanWon, humanLost);
+    endDelta_ = ad_.adj - before;
 }
 
 void GameCore::checkEnd() {
@@ -137,7 +147,7 @@ void GameCore::checkEnd() {
     ended_ = true;
     if (snap_.status != ce::ST_MATE || twoPlayer_) return;
     bool humanMated = snap_.whiteToMove == snap_.humanWhite;
-    if (adaptive_) ad_.onGameEnd(!humanMated, humanMated);
+    applyResult(!humanMated, humanMated);
 }
 
 bool GameCore::confirm() {
@@ -154,7 +164,10 @@ bool GameCore::loadFen(const char *fen, bool humanWhite, int level) {
     awaiting_ = false;
     ended_ = false;
     fromFen_ = true;
+    resigned_ = 0;
+    endDelta_ = 0;
     event_ = 0;
+    snap_.game++;
     refresh();
     return true;
 }
@@ -190,11 +203,19 @@ bool GameCore::cpuMove(ce::Move *played) {
     return true;
 }
 
+// Contra la máquina, si le toca al humano y solo hay una jugada, es la apertura de la CPU: no hay nada suyo que retirar.
+bool GameCore::canUndo() const {
+    return ce::plies() >= ((twoPlayer_ || ce::whiteToMove() != snap_.humanWhite) ? 1 : 2);
+}
+
 bool GameCore::undo() {
-    if (ce::plies() == 0) return false;
+    if (!canUndo()) return false;
     // Con el aviso pendiente (o si ya le toca a la CPU) solo se retira la jugada del humano;
     // en su turno se retiran la respuesta de la CPU y su jugada anterior.
-    int n = (twoPlayer_ || cpuToMove()) ? 1 : 2;
+    // También vale con la partida terminada: si el mate lo dio el humano, basta con retirar esa jugada.
+    int n = (twoPlayer_ || snap_.whiteToMove != snap_.humanWhite) ? 1 : 2;
+    ad_.adj -= endDelta_;
+    endDelta_ = 0;
     resigned_ = 0;
     while (n-- > 0 && ce::plies() > 0) ce::undoPly();
     awaiting_ = false;
@@ -288,6 +309,8 @@ bool GameCore::loadSlot(int slot) {
             resigned_ = 0;
             ad_.adj = h.adj < -Adaptive::MAX_ADJ ? -Adaptive::MAX_ADJ : (h.adj > Adaptive::MAX_ADJ ? Adaptive::MAX_ADJ : h.adj);
             ad_.cooldown = 0;
+            endDelta_ = 0;
+            snap_.game++;
             awaiting_ = false;
             fromFen_ = false;
             event_ = 0;

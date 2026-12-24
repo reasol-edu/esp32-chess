@@ -215,6 +215,30 @@ void test_danger_ignores_equal_trade() {  // Cxd5 exd5: caballo por caballo
     TEST_ASSERT_FALSE(g.snap().awaiting);
 }
 
+void test_undo_does_not_remove_cpu_opening() {
+    GameCore g; g.newGame(false, 1, false, false);
+    TEST_ASSERT_TRUE(g.cpuMove());
+    TEST_ASSERT_FALSE(g.snap().canUndo);
+    TEST_ASSERT_FALSE(g.undo());
+    TEST_ASSERT_EQUAL(1, g.snap().plies);
+    TEST_ASSERT_TRUE(g.humanMove(g.snap().legal[0]));
+    TEST_ASSERT_TRUE(g.snap().canUndo);
+}
+
+void test_undo_after_mate_reverts_adaptation() {
+    GameCore g; g.seed(2);
+    g.loadFen("6k1/5ppp/8/8/8/8/8/R5K1 w - -", true, 2);
+    TEST_ASSERT_TRUE(g.humanMove(sq("a1", "a8")));
+    TEST_ASSERT_TRUE(g.over());
+    TEST_ASSERT_TRUE(g.undo());                  // solo la jugada del humano
+    TEST_ASSERT_EQUAL(0, g.snap().plies);
+    TEST_ASSERT_TRUE(g.humanToMove());
+    TEST_ASSERT_EQUAL(2, g.snap().effLevel);     // y sin la subida de nivel por ganar
+    TEST_ASSERT_TRUE(g.humanMove(sq("a1", "a8")));
+    g.newGame(true, 2);
+    TEST_ASSERT_EQUAL(3, g.snap().effLevel);     // repetir el mate no suma dos veces
+}
+
 void test_promoted_pawn_is_not_captured() {
     GameCore g;
     g.loadFen("rnb1kb1r/pP2pppp/8/8/8/8/P1PPPPPP/RNBQKBNR w KQkq -", true, 1);
@@ -257,6 +281,8 @@ int main() {
     RUN_TEST(test_adaptive_can_be_disabled);
     RUN_TEST(test_adaptive_off_does_not_carry_result);
     RUN_TEST(test_danger_ignores_equal_trade);
+    RUN_TEST(test_undo_does_not_remove_cpu_opening);
+    RUN_TEST(test_undo_after_mate_reverts_adaptation);
     RUN_TEST(test_promoted_pawn_is_not_captured);
     RUN_TEST(test_one_shot_events_do_not_repeat);
     return UNITY_END();

@@ -21,6 +21,7 @@ struct NewGameOpts {
 };
 
 struct Snapshot {
+    uint32_t game;   // número de partida: cambia con cada partida nueva o cargada
     int8_t board[64];
     bool whiteToMove;
     ce::Status status;
@@ -40,6 +41,7 @@ struct Snapshot {
     int adaptEvent;  // −1 afloja, +1 aprieta (solo en el snapshot que lo provoca)
     SlotInfo slots[SAVE_SLOTS];  // resumen de las partidas guardadas
     bool twoPlayer;
+    bool canUndo;    // hay alguna jugada de una persona que retirar
     bool over;       // fin de partida (mate, tablas o rendición)
     int resigned;    // 0 nadie, 1 se rindieron las blancas, 2 las negras
     char name1[NAME_LEN], name2[NAME_LEN];
@@ -85,6 +87,9 @@ private:
     uint32_t rng_;
     bool coach_ = true, adaptive_ = true, awaiting_ = false, ended_ = false;
     int event_ = 0;
+    int endDelta_ = 0;  // lo que cambió el ajuste al acabar la partida (se revierte si se deshace)
+    bool canUndo() const;
+    void applyResult(bool humanWon, bool humanLost);
     Danger danger_;
     Adaptive ad_;
     void checkEnd();

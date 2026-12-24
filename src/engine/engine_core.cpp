@@ -5,7 +5,10 @@
 //  - envuelto en namespace ce (sus globales ya no chocan con Arduino/LVGL)
 //  - sin Serial/setup/loop/pruebas ELO-WAC; la tarea auxiliar con espera activa es ahora una llamada síncrona
 //  - tope de profundidad (max_level) y API pública al final (chess_api.h)
+//  - las listas de jugadas de todos los niveles comparten una pila (step_stack) en vez de 150 huecos fijos por nivel
+//  - una búsqueda interrumpida (tiempo o stop) descarta la rama a medias en vez de puntuarla
 #include <Arduino.h>
+#include <string.h>
 #include "chess_api.h"
 
 namespace ce {
@@ -30,7 +33,9 @@ const char fig_symb1[] = " pNBRQK";
 
 int countin = 0, countall = 0;
 
-const int MAXSTEPS = 150;
+const int MAXSTEPS = 256;     // jugadas de una posición (el máximo legal conocido es 218)
+const int MAXSTEPS2 = 128;    // solo peones y rey
+const int STEP_STACK = 2048;  // jugadas de todos los niveles de la búsqueda juntos
 const int MAXDEPTH = 30;
 
 typedef struct {
@@ -50,7 +55,7 @@ struct position_t {
   uint8_t w;                   //  1,  - 0
   uint8_t wrk, wrq, brk, brq;  //
   uint8_t pp;                  //   1..63
-  step_t steps[MAXSTEPS + 1];  //
+  step_t *steps;               // tramo de step_stack de este nivel (lo fija generate_steps)
   int n_steps;                 //   0..MAXSTEPS
   int cur_step;                //     0..MAXSTEPS
   step_t best;
@@ -60,7 +65,7 @@ struct position_t {
   short weight_s;  //  ,    +
 };
 
-step_t steps2[MAXSTEPS];  //
+step_t steps2[MAXSTEPS2];  //
 int n_steps2;             //
 
 struct packed_t {
@@ -75,6 +80,7 @@ step_t bestmove[MAXEPD];  //
 boolean bestsolved = 0;
 boolean zero = 0;
 
+static step_t step_stack[STEP_STACK];
 position_t pos[MAXDEPTH];  //
 
 int TRACE = 0;
@@ -95,15 +101,8 @@ boolean endspiel = 0;
 boolean stats = 1;
 int lastbestdepth = 0;
 step_t lastbeststep;
-boolean halt = 0;
-
-step_t bufsteps[MAXSTEPS + 1];  //
-
-step_t game_steps[1000];  //
-position_t game_pos;      //
-int game_ply;             //
-boolean game_w;           //
-short game_pole[64];
+volatile boolean halt = 0;  // lo activa stop() desde otra tarea
+boolean aborted = 0;        // la búsqueda en curso se ha interrumpido: lo que devuelvan las ramas a medias no vale
 
 const short column[64] = {
     1, 2, 3, 4, 5, 6, 7, 8,
@@ -1499,7 +1498,19 @@ int evaluate(int l) {  //
 }
 
 //****************************
+// ¿Cabe en la pila la lista de jugadas del nivel l?
+static bool has_room(int l) {
+  return l < MAXDEPTH - 1 && (pos[l - 1].steps - step_stack) + pos[l - 1].n_steps + 1 + MAXSTEPS <= STEP_STACK;
+}
+// Interrumpe la búsqueda por stop() o por tiempo; el reloj se mira cada 512 nodos.
+static bool must_abort() {
+  static unsigned ticks = 0;
+  if (!aborted && (halt || ((++ticks & 511) == 0 && millis() - starttime > timelimith))) aborted = 1;
+  return aborted;
+}
+
 void generate_steps(int l) {
+  pos[l].steps = l ? pos[l - 1].steps + pos[l - 1].n_steps + 1 : step_stack;  // el +1 es el hueco de la jugada nula
   pos[l].cur_step = 0;
   pos[l].n_steps = 0;
   int check;
@@ -2006,7 +2017,7 @@ int active(step_t &s) {  //
 }
 //****************************
 int quiescence(int l, int alpha, int beta, int depthleft) {
-  if (depthleft <= 0) {
+  if (depthleft <= 0 || !has_room(l) || must_abort()) {
     if (l > depth) depth = l;
     return evaluate(l);
   }
@@ -2054,6 +2065,7 @@ int quiescence(int l, int alpha, int beta, int depthleft) {
     movepos(l, pos[l].steps[i]);
     int tmp = -quiescence(l + 1, -beta, -alpha, depthleft - 1);
     backstep(l, pos[l].steps[i]);
+    if (aborted) return score;
     if (draw_repeat(l)) tmp = 0;
     if (tmp > score) score = tmp;
     if (score > alpha) {
@@ -2088,6 +2100,7 @@ boolean print_best(int dep) {
   }
   lastbestdepth = dep;
   lastbeststep = pos[0].best;
+#ifdef CE_DEBUG
   if (pos[0].w == 0)
     Serial.print("1...");
   else
@@ -2101,6 +2114,7 @@ boolean print_best(int dep) {
   if (pos[0].best.weight > 9000) wei = "+M" + String((10001 - pos[0].best.weight) / 2);
 
   Serial.println("(" + wei + ") Depth: " + String(dep + depf) + get_time(tim) + " " + String(count / 1000) + "kN");
+#endif
   return ret;
 }
 
@@ -2113,7 +2127,10 @@ int alphaBeta(int l, int alpha, int beta, int depthleft) {
     ;  //
     return quiescence(l, alpha, beta, fd);
   }
-  if (l > 0) generate_steps(l);
+  if (l > 0) {
+    if (!has_room(l) || must_abort()) return evaluate(l);
+    generate_steps(l);
+  }
   if (l >= nulldepth && zero == 0 && depthleft > 2)  // 2
     if (!pos[l].check_on_table && pos[l - 1].steps[pos[l - 1].cur_step].f2 == 0) {
       zero = 1;
@@ -2125,10 +2142,12 @@ int alphaBeta(int l, int alpha, int beta, int depthleft) {
       pos[l + 1].weight_b = pos[l].weight_b;
       pos[l + 1].weight_s = pos[l].weight_s;
       pos[l + 1].pp = 0;
-      pos[l].cur_step = MAXSTEPS;
-      pos[l].steps[MAXSTEPS].f2 = 0;
+      pos[l].cur_step = pos[l].n_steps;  // hueco reservado tras la última jugada
+      memset(&pos[l].steps[pos[l].n_steps], 0, sizeof(step_t));
+      pos[l].steps[pos[l].n_steps].c2 = -1;
       int tmpz = -alphaBeta(l + 1, -beta, -beta + 1, depthleft - 3);  // 3
       zero = 0;
+      if (aborted) return alpha;
       if (tmpz >= beta) return beta;
     }
   if (l > 4 && !zero && depthleft <= 2 && futility && !pos[l].check_on_table && pos[l - 1].steps[pos[l - 1].cur_step].f2 == 0) {  // futility pruning
@@ -2172,7 +2191,7 @@ int alphaBeta(int l, int alpha, int beta, int depthleft) {
       lazy = 1;
       if (-alphaBeta(l + 1, -beta, -alpha, depthleft - 3) <= alpha)
         tmp = alpha;
-      else {
+      else if (!aborted) {
         lazy = 0;
         tmp = -alphaBeta(l + 1, -beta, -alpha, depthleft - 1 + ext);
       }
@@ -2180,6 +2199,10 @@ int alphaBeta(int l, int alpha, int beta, int depthleft) {
     } else
       tmp = -alphaBeta(l + 1, -beta, -alpha, depthleft - 1 + ext);
     backstep(l, pos[l].steps[i]);
+    if (aborted) {  // rama a medias: su valor no es fiable. En la raíz vale la mejor jugada ya completada.
+      if (l == 0 && pos[0].best.c1 == -1) pos[0].best = pos[0].steps[i];
+      return score;
+    }
     if (draw_repeat(l)) tmp = 0;
     if (tmp > score) score = tmp;
     pos[l].steps[i].weight = tmp;
@@ -2196,8 +2219,10 @@ int alphaBeta(int l, int alpha, int beta, int depthleft) {
       Serial.print(" = " + String(tmp));
     }
     if (alpha >= beta) return alpha;
-    if (halt || (l < 3 && millis() - starttime > timelimith))  //
+    if (halt || (l < 3 && millis() - starttime > timelimith)) {  //
+      aborted = 1;
       return score;
+    }
   }
   if (score == -20000) {
     if (pos[l].check_on_table) {
@@ -2238,6 +2263,7 @@ boolean solve_step() {
   countall = 0;
   zero = 0;
   lazy = 0;
+  aborted = 0;
   for (int i = 1; i < MAXDEPTH; i++) {
     if (i % 2)
       pos[i].w = !pos[0].w;
@@ -2618,9 +2644,7 @@ bool search(const Limits &lim, Move &best, int &scoreCp) {
   scoreCp = 0;
   if (n == 1) return true;  // jugada forzada
 
-  position_t *save = &pos[0];
-  (void)save;
-  static position_t root_copy;
+  position_t root_copy;
   short pole_copy[64];
   root_copy = pos[0];
   for (int i = 0; i < 64; i++) pole_copy[i] = pole[i];

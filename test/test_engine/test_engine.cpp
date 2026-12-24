@@ -148,6 +148,33 @@ void test_no_castling_with_another_rook() {  // la torre de h1 se captura y otra
     TEST_ASSERT_FALSE(is_legal(sq("e1", "g1")));
 }
 
+void test_position_with_218_moves() {  // muchas damas: antes se desbordaba la lista y devolvía 0 (ahogado)
+    TEST_ASSERT_TRUE(setFen("R6R/3Q4/1Q4Q1/4Q3/2Q4Q/Q4Q2/pp1Q4/kBNN1KB1 w - -"));
+    Move mv[256];
+    TEST_ASSERT_EQUAL(218, legalMoves(mv, 256));
+    TEST_ASSERT_EQUAL(ST_PLAY, status());
+    Move best; int sc;
+    TEST_ASSERT_TRUE(search({6, 300}, best, sc));
+    TEST_ASSERT_TRUE(is_legal(best));
+}
+
+void test_perft_deeper() {  // al paso, clavadas, coronaciones y pérdida de enroques; referencias publicadas
+    TEST_ASSERT_TRUE(setFen("8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - -"));
+    TEST_ASSERT_EQUAL(2812, perft_like(3));
+    TEST_ASSERT_TRUE(setFen("r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq -"));
+    TEST_ASSERT_EQUAL(9467, perft_like(3));
+}
+
+void test_interrupted_search_keeps_a_sound_move() {  // la dama se pierde si no se mueve: una rama a medias no debe tapar eso
+    for (int ms = 1; ms <= 40; ms += 3) {
+        TEST_ASSERT_TRUE(setFen("r1b1kbnr/pppp1ppp/2n5/4p1q1/4P3/3P4/PPPN1PPP/R1BQKBNR w KQkq -"));  // Cf3 o Axg5: hay dama gratis
+        TEST_ASSERT_TRUE(play(sq("d2", "f3")));
+        Move best; int sc;
+        TEST_ASSERT_TRUE(search({20, (uint32_t)ms}, best, sc));
+        TEST_ASSERT_EQUAL(sq("g5", "g5").from, best.from);   // la dama negra atacada se mueve
+    }
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_start_has_20_moves);
@@ -164,5 +191,8 @@ int main() {
     RUN_TEST(test_threefold_repetition);
     RUN_TEST(test_search_time_by_level);
     RUN_TEST(test_no_castling_with_another_rook);
+    RUN_TEST(test_position_with_218_moves);
+    RUN_TEST(test_perft_deeper);
+    RUN_TEST(test_interrupted_search_keeps_a_sound_move);
     return UNITY_END();
 }

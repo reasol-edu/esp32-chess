@@ -97,8 +97,8 @@ struct SimConfig : ConfigHost {
     void upd_check() override { u.state = UpdState::CHECKING; u.error[0] = 0; updAt = g_now; }
     void upd_install(const char *tag) override { strcpy(u.target, tag); u.state = UpdState::DOWNLOADING; u.size = 1900000; updAt = g_now; }
     void upd_list() {
-        static const UpdRelease V[] = {{"v0.4.0-rc1", true, 1}, {"v0.3.0", false, 1}, {"v0.2.0", false, 0}, {"v0.1.9", false, -1}};
-        u.n = 4;
+        static const UpdRelease V[] = {{"v0.4.0-rc1", true, 1, false}, {"v0.3.0", false, 1, false}, {"v0.2.0", false, 0, false}, {"v0.1.9", false, -1, false}, {"v0.1.8", false, -1, true}};
+        u.n = 5;
         memcpy(u.rel, V, sizeof V);
         strcpy(u.newest, "v0.3.0");
     }

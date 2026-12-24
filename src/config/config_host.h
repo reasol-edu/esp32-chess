@@ -34,7 +34,12 @@ struct NetStatus {
 
 enum class UpdState : uint8_t { IDLE, CHECKING, READY, DOWNLOADING, WRITING, DONE, FAILED };
 constexpr int UPD_MAX = 6;
-struct UpdRelease { char tag[24]; bool prerelease; int8_t cmp; };   // cmp frente a la instalada: -1 anterior, 0 la misma, 1 más nueva
+struct UpdRelease {
+    char tag[24];
+    bool prerelease;
+    int8_t cmp;        // frente a la instalada: -1 anterior, 0 la misma, 1 más nueva
+    bool blocked;      // no sabría leer los datos que hay guardados: no se puede instalar
+};
 struct UpdStatus {
     UpdState state = UpdState::IDLE;
     char error[96] = "";

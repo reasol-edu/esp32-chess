@@ -778,9 +778,9 @@ static void fill_versions() {
         const UpdRelease &r = u_st.rel[i];
         lv_obj_t *c = box(u_list, 0, i * 84, 540, 76, CARD, 18);
         line(c, r.tag, F28, TXT, 20, 22, 190);
-        const char *what = r.cmp == 0 ? "Instalada" : r.prerelease ? "De prueba" : r.cmp > 0 ? "Nueva" : "Anterior";
+        const char *what = r.cmp == 0 ? "Instalada" : r.blocked ? "No compatible" : r.prerelease ? "De prueba" : r.cmp > 0 ? "Nueva" : "Anterior";
         text(c, what, F28, r.cmp == 0 ? GOOD : r.cmp > 0 && !r.prerelease ? AMBER : MUTED, 210, 22);
-        if (r.cmp) button(c, "Instalar", r.cmp > 0 && !r.prerelease ? GREEN : LINE, 370, 9, 158, 58, on_version, (void *)(intptr_t)i);
+        if (r.cmp && !r.blocked) button(c, "Instalar", r.cmp > 0 && !r.prerelease ? GREEN : LINE, 370, 9, 158, 58, on_version, (void *)(intptr_t)i);
     }
 }
 static void fill_progress() {

@@ -14,6 +14,7 @@ struct FwRelease {
     bool prerelease = false;
     char url[256] = "";
     uint32_t size = 0;
+    int model = 0;                         // versión de los datos que usa; 0 = la release no lo dice
     uint8_t sha256[32] = {0};
 };
 struct FwReleaseList {
@@ -24,6 +25,10 @@ struct FwReleaseList {
 
 // Nombre del binario de una placa: "esp32-chess-<etiqueta><sufijo>-app.bin" (.github/workflows/firmware.yml)
 bool fw_asset_is(const char *asset, const char *tag, const char *suffix);
+
+// La versión de los datos va en el nombre de otro fichero de la release, "esp32-chess-<etiqueta>-datos-<n>.txt": así se sabe antes de
+// descargar nada si se puede volver a ella. La que manda es la marca del binario (fw_marker.h).
+int fw_model_asset(const char *asset, const char *tag);       // 0 si no es ese fichero
 
 // Respuesta de /repos/…/releases. Se descartan borradores, versiones anteriores a `minVersion` (sin actualizador) y las que no
 // traen un binario para esta placa por HTTPS y con su SHA-256.

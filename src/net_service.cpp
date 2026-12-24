@@ -274,6 +274,6 @@ void NetService::run() {
             WiFi.setSleep(!awake_);
         }
         upd_.auto_check(cur_.updNotify, net_status().state == NetState::CONNECTED);
-        web_.want(cur_.webOn && net_status().state == NetState::CONNECTED, cur_.webCode);
+        web_.want(cur_.webOn && net_status().state == NetState::CONNECTED && !upd_.installing(), cur_.webCode);
     }
 }

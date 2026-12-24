@@ -27,6 +27,7 @@ static const char MARK[] __attribute__((used)) = FW_MARK_PREFIX FW_BOARD ":" STR
 
 static const char *const RELEASES_URL = "https://api.github.com/repos/" FW_REPO "/releases?per_page=10";
 static const char *const NS = "config", *const KEY = "upd";
+static const char *const DATA_NS = "chess", *const MODEL_KEY = "model";
 static const uint32_t DAY_S = 86400, TIME_OK = 1760000000;   // un reloj anterior a octubre de 2025 no está en hora
 static const uint32_t CONFIRM_MS = 15000;
 
@@ -45,9 +46,19 @@ void Updater::begin(RadioControl *r) {
         if (p.isKey(KEY) && p.getBytes(KEY, &m, sizeof m) == sizeof m) { m.tag[sizeof m.tag - 1] = 0; memo_ = m; }
         p.end();
     }
+    // Con las partidas se guarda la versión más alta que ha escrito datos aquí: si alguien graba por USB un programa más antiguo, sigue
+    // contando la de los datos. «Borrar todo» la quita junto con ellos.
+    model_ = DATA_MODEL_VERSION;
+    if (p.begin(DATA_NS, false)) {
+        int saved = p.isKey(MODEL_KEY) ? p.getInt(MODEL_KEY, 0) : 0;
+        if (saved > model_) { model_ = saved; Serial.printf("[upd] los datos son de una versión posterior (%d, este programa usa %d)\n", saved, DATA_MODEL_VERSION); }
+        else if (saved < model_) p.putInt(MODEL_KEY, model_);
+        p.end();
+    }
     if (fw_is_newer(APP_VERSION, memo_.tag)) strlcpy(st_.newest, memo_.tag, sizeof st_.newest);
 }
 
+bool Updater::installing() { Lock l(mu_); return st_.state == UpdState::DOWNLOADING || st_.state == UpdState::WRITING || st_.state == UpdState::DONE; }
 UpdStatus Updater::status() { Lock l(mu_); return st_; }
 void Updater::set(UpdState s) { Lock l(mu_); st_.state = s; st_.error[0] = 0; }
 void Updater::fail(const char *fmt, ...) {
@@ -93,7 +104,7 @@ bool Updater::install(const char *tag) {
     {
         Lock l(mu_);
         int i = fw_find(*list_, tag);
-        if (busy_ || i < 0) return false;
+        if (busy_ || i < 0 || st_.rel[i].blocked) return false;
         *target_ = list_->rel[i];
         st_.state = UpdState::DOWNLOADING;
         st_.error[0] = 0;
@@ -228,7 +239,7 @@ void Updater::do_check() {
     auto l = std::unique_ptr<FwReleaseList>(new FwReleaseList());
     if (!fetch_list(*l)) return;
     int i = fw_latest(*l);
-    const char *newest = i >= 0 && fw_is_newer(APP_VERSION, l->rel[i].tag) ? l->rel[i].tag : "";
+    const char *newest = i >= 0 && !(l->rel[i].model && l->rel[i].model < model_) && fw_is_newer(APP_VERSION, l->rel[i].tag) ? l->rel[i].tag : "";
     remember(newest);
     Lock k(mu_);
     *list_ = *l;
@@ -237,6 +248,7 @@ void Updater::do_check() {
         UpdRelease &r = st_.rel[j];
         strlcpy(r.tag, l->rel[j].tag, sizeof r.tag);
         r.prerelease = l->rel[j].prerelease;
+        r.blocked = l->rel[j].model && l->rel[j].model < model_;
         r.cmp = fw_compare(fw_version(l->rel[j].tag), fw_version(APP_VERSION));
     }
     strlcpy(st_.newest, newest, sizeof st_.newest);
@@ -272,6 +284,7 @@ void Updater::do_install() {
     if (img.bad() || !img.hash_is(r.sha256)) { fail("La descarga no es la que publicó GitHub. No se ha instalado"); return; }
     FwMark mine;
     fw_mark_parse(MARK + sizeof FW_MARK_PREFIX - 1, mine);
+    mine.model = model_;
     switch (fw_mark_check(img.mark(), mine)) {
         case FwMarkCheck::OK: break;
         case FwMarkCheck::OLD_MODEL: fail("Esa versión no sabe leer las partidas y ajustes de ahora"); return;

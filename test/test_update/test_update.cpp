@@ -3,6 +3,9 @@
 #include <string>
 #include "fw_logic.h"
 #include "fw_marker.h"
+#include "save_format.h"
+#include "settings.h"
+#include "../../include/version.h"
 void setUp() {}
 void tearDown() {}
 
@@ -48,6 +51,27 @@ void test_list_rejects_unsafe() {
     TEST_ASSERT_EQUAL(0, parse("[{},null,3,{\"tag_name\":\"v0.2.1\"}]").n);
     TEST_ASSERT_EQUAL(-1, fw_latest(parse("[]")));
 }
+void test_list_data_model() {   // se sabe antes de descargar si una versión entiende los datos de ahora
+    std::string one = rel("v0.2.1"), two = rel("v0.3.0");
+    two.insert(two.rfind("]"), ",{\"name\":\"esp32-chess-v0.3.0-datos-3.txt\",\"size\":9}");
+    FwReleaseList l = parse("[" + one + "," + two + "]");
+    TEST_ASSERT_EQUAL(3, l.rel[0].model); TEST_ASSERT_EQUAL(0, l.rel[1].model);
+    TEST_ASSERT_EQUAL(12, fw_model_asset("esp32-chess-v1.0.0-datos-12.txt", "v1.0.0"));
+    for (const char *bad : {"esp32-chess-v1.0.1-datos-12.txt", "esp32-chess-v1.0.0-datos-.txt", "esp32-chess-v1.0.0-datos-2x.txt", "esp32-chess-v1.0.0-datos--2.txt", "SHA256SUMS"})
+        TEST_ASSERT_EQUAL_MESSAGE(0, fw_model_asset(bad, "v1.0.0"), bad);
+}
+
+// Si esto falla es que ha cambiado algo que se guarda. ¿Lo sabría leer la versión publicada anterior? Si no, sube DATA_MODEL_VERSION
+// (include/version.h) y, en cualquier caso, actualiza aquí los números.
+void test_data_model_matches_formats() {
+    uint8_t b[256];
+    TEST_ASSERT_EQUAL(1, DATA_MODEL_VERSION);
+    SaveWriter w(b, sizeof b); SaveHeader h; w.begin(h);
+    TEST_ASSERT_EQUAL_MESSAGE(2, b[1], "partidas"); TEST_ASSERT_EQUAL_MESSAGE(56, SAVE_HEADER_BYTES, "partidas");
+    TEST_ASSERT_EQUAL_MESSAGE(1, (prefs_encode(GamePrefs(), b, sizeof b), b[1]), "preferencias");
+    TEST_ASSERT_EQUAL_MESSAGE(2, (settings_encode(Settings(), b, sizeof b), b[1]), "ajustes");
+    TEST_ASSERT_EQUAL_MESSAGE(12, CLOCK_BYTES, "reloj");
+}
 void test_list_keeps_newest() {
     std::string j = "[";
     for (int i = 0; i < 10; i++) j += (i ? "," : "") + rel(("v0.2." + std::to_string(i * 7 % 10)).c_str());
@@ -79,5 +103,6 @@ int main() {
     UNITY_BEGIN();
     RUN_TEST(test_versions); RUN_TEST(test_asset_names); RUN_TEST(test_list_sorted_and_filtered);
     RUN_TEST(test_list_rejects_unsafe); RUN_TEST(test_list_keeps_newest); RUN_TEST(test_marker);
+    RUN_TEST(test_list_data_model); RUN_TEST(test_data_model_matches_formats);
     return UNITY_END();
 }

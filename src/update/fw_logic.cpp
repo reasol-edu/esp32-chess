@@ -42,6 +42,15 @@ bool fw_asset_is(const char *asset, const char *tag, const char *suffix) {
     return !strcmp(asset, want);
 }
 
+int fw_model_asset(const char *asset, const char *tag) {
+    char pre[64];
+    int n = snprintf(pre, sizeof pre, "esp32-chess-%s-datos-", tag);
+    if (strncmp(asset, pre, n)) return 0;
+    char *end;
+    long v = strtol(asset + n, &end, 10);
+    return v > 0 && v < 10000 && !strcmp(end, ".txt") ? (int)v : 0;
+}
+
 static bool parse_digest(const char *s, uint8_t out[32]) {
     if (strncmp(s, "sha256:", 7) || strlen(s) != 71) return false;
     for (int i = 0; i < 64; i++) {
@@ -58,15 +67,18 @@ static bool fill(JsonObjectConst o, const char *suffix, uint32_t maxSize, FwRele
     if (!*tag || strlen(tag) >= sizeof r.tag || (o["draft"] | false)) return false;
     strcpy(r.tag, tag);
     r.prerelease = (o["prerelease"] | false) || fw_version(tag).prerelease;
+    bool ok = false;
     for (JsonObjectConst a : o["assets"].as<JsonArrayConst>()) {
-        if (!fw_asset_is(a["name"] | "", tag, suffix)) continue;
+        const char *name = a["name"] | "";
+        if (int m = fw_model_asset(name, tag)) r.model = m;
+        if (!fw_asset_is(name, tag, suffix)) continue;
         const char *url = a["browser_download_url"] | "";
         r.size = a["size"] | 0u;
         if (strncmp(url, "https://", 8) || strlen(url) >= sizeof r.url || !r.size || r.size > maxSize) return false;
         strcpy(r.url, url);
-        return parse_digest(a["digest"] | "", r.sha256);
+        ok = parse_digest(a["digest"] | "", r.sha256);
     }
-    return false;
+    return ok;
 }
 
 bool fw_parse_releases(const char *json, const char *suffix, const char *minVersion, uint32_t maxSize, FwReleaseList &out) {

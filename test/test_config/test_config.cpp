@@ -4,17 +4,20 @@
 #include "config_host.h"
 #include "ip_logic.h"
 #include "pin_lock.h"
+#include "save_format.h"
 void setUp() {}
 void tearDown() {}
 
 void test_settings_defaults_are_closed() {
     Settings s;
     TEST_ASSERT_FALSE(s.wifiOn); TEST_ASSERT_EQUAL_STRING("", s.pin); TEST_ASSERT_EQUAL_STRING("ajedrez", s.host);
+    TEST_ASSERT_FALSE(s.webOn); TEST_ASSERT_EQUAL_STRING("", s.webCode);
 }
 void test_settings_roundtrip() {
     Settings a, b; uint8_t buf[SETTINGS_BYTES];
     a.wifiOn = a.ipManual = true;
     memset(a.ssid, 's', 32); memset(a.pass, 'p', 63); strcpy(a.host, "sala-3"); strcpy(a.pin, "0420");
+    a.webOn = true; strcpy(a.webCode, "0077");
     a.ip = 0xC0A80132; a.mask = 0xFFFFFF00; a.gw = 0xC0A80101; a.dns = 0x01010101;
     size_t n = settings_encode(a, buf, sizeof buf);
     TEST_ASSERT_EQUAL(SETTINGS_BYTES, n);
@@ -22,8 +25,21 @@ void test_settings_roundtrip() {
     TEST_ASSERT_TRUE(b.wifiOn && b.ipManual);
     TEST_ASSERT_EQUAL_STRING(a.ssid, b.ssid); TEST_ASSERT_EQUAL_STRING(a.pass, b.pass);
     TEST_ASSERT_EQUAL_STRING("sala-3", b.host); TEST_ASSERT_EQUAL_STRING("0420", b.pin);
+    TEST_ASSERT_TRUE(b.webOn); TEST_ASSERT_EQUAL_STRING("0077", b.webCode);
     TEST_ASSERT_EQUAL_HEX32(a.ip, b.ip); TEST_ASSERT_EQUAL_HEX32(a.mask, b.mask); TEST_ASSERT_EQUAL_HEX32(a.gw, b.gw); TEST_ASSERT_EQUAL_HEX32(a.dns, b.dns);
     TEST_ASSERT_EQUAL(0, settings_encode(a, buf, sizeof buf - 1));
+}
+void test_settings_v1_still_loads() {   // los guardados antes de existir la página web
+    Settings a, b; uint8_t buf[SETTINGS_BYTES];
+    strcpy(a.ssid, "casa"); strcpy(a.pin, "1234"); a.wifiOn = true;
+    settings_encode(a, buf, sizeof buf);
+    buf[1] = 1;
+    uint16_t c = save_crc16(buf, SETTINGS_BYTES_V1 - 2);
+    buf[SETTINGS_BYTES_V1 - 2] = c & 0xFF; buf[SETTINGS_BYTES_V1 - 1] = c >> 8;
+    TEST_ASSERT_TRUE(settings_decode(buf, SETTINGS_BYTES_V1, b));
+    TEST_ASSERT_EQUAL_STRING("casa", b.ssid); TEST_ASSERT_EQUAL_STRING("1234", b.pin); TEST_ASSERT_TRUE(b.wifiOn);
+    TEST_ASSERT_FALSE(b.webOn); TEST_ASSERT_EQUAL_STRING("", b.webCode);
+    TEST_ASSERT_FALSE(settings_decode(buf, 0, b));
 }
 void test_settings_reject_damage() {
     Settings a, b; uint8_t buf[SETTINGS_BYTES]; strcpy(b.host, "intacto");
@@ -82,7 +98,7 @@ void test_fail_reasons() {
 }
 int main() {
     UNITY_BEGIN();
-    RUN_TEST(test_settings_defaults_are_closed); RUN_TEST(test_settings_roundtrip); RUN_TEST(test_settings_reject_damage);
+    RUN_TEST(test_settings_defaults_are_closed); RUN_TEST(test_settings_roundtrip); RUN_TEST(test_settings_v1_still_loads); RUN_TEST(test_settings_reject_damage);
     RUN_TEST(test_host_names); RUN_TEST(test_wifi_password_rules); RUN_TEST(test_ip_rules);
     RUN_TEST(test_pin_locks_and_doubles); RUN_TEST(test_ap_list); RUN_TEST(test_fail_reasons);
     return UNITY_END();

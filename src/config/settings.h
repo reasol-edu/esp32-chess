@@ -13,9 +13,12 @@ struct Settings {
     char host[HOST_LEN] = DEFAULT_HOST;           // nombre mDNS, sin ".local"
     uint32_t ip = 0, mask = 0, gw = 0, dns = 0;   // primer octeto en el byte alto (ver ip_logic.h)
     char pin[5] = "";                             // "" = sin PIN
+    bool webOn = false;                           // página para seguir la partida desde un navegador
+    char webCode[5] = "";                         // código de 4 cifras para verla; "" = sin código
 };
 
-constexpr size_t SETTINGS_BYTES = 3 + SSID_LEN + WPASS_LEN + HOST_LEN + 16 + 5 + 2;
+constexpr size_t SETTINGS_BYTES = 3 + SSID_LEN + WPASS_LEN + HOST_LEN + 16 + 5 + 5 + 2;
+constexpr size_t SETTINGS_BYTES_V1 = SETTINGS_BYTES - 5;                // sin el código de la web; se sigue leyendo
 size_t settings_encode(const Settings &s, uint8_t *buf, size_t cap);    // longitud o 0
 bool settings_decode(const uint8_t *buf, size_t len, Settings &out);    // si no es válido, no toca out
 

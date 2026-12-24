@@ -6,7 +6,7 @@
 #include "pin_lock.h"
 #include "save_format.h"
 
-static const uint8_t MAGIC = 0xC8, VERSION = 1;
+static const uint8_t MAGIC = 0xC8, VERSION = 2;
 
 size_t settings_encode(const Settings &s, uint8_t *b, size_t cap) {
     if (cap < SETTINGS_BYTES) return 0;
@@ -14,12 +14,13 @@ size_t settings_encode(const Settings &s, uint8_t *b, size_t cap) {
     uint8_t *p = b;
     *p++ = MAGIC;
     *p++ = VERSION;
-    *p++ = (s.wifiOn ? 1 : 0) | (s.ipManual ? 2 : 0);
+    *p++ = (s.wifiOn ? 1 : 0) | (s.ipManual ? 2 : 0) | (s.webOn ? 4 : 0);
     memcpy(p, s.ssid, strnlen(s.ssid, SSID_LEN - 1)); p += SSID_LEN;
     memcpy(p, s.pass, strnlen(s.pass, WPASS_LEN - 1)); p += WPASS_LEN;
     memcpy(p, s.host, strnlen(s.host, HOST_LEN - 1)); p += HOST_LEN;
     for (uint32_t v : {s.ip, s.mask, s.gw, s.dns}) for (int i = 0; i < 4; i++) *p++ = (uint8_t)(v >> (8 * i));
     memcpy(p, s.pin, strnlen(s.pin, 4)); p += 5;
+    memcpy(p, s.webCode, strnlen(s.webCode, 4)); p += 5;
     uint16_t c = save_crc16(b, p - b);
     *p++ = c & 0xFF;
     *p++ = c >> 8;
@@ -27,12 +28,13 @@ size_t settings_encode(const Settings &s, uint8_t *b, size_t cap) {
 }
 
 bool settings_decode(const uint8_t *b, size_t len, Settings &out) {
-    if (len != SETTINGS_BYTES || b[0] != MAGIC || b[1] != VERSION) return false;
+    if (len < 2 || b[0] != MAGIC || b[1] < 1 || b[1] > VERSION || len != (b[1] == 1 ? SETTINGS_BYTES_V1 : SETTINGS_BYTES)) return false;
     if ((b[len - 2] | (b[len - 1] << 8)) != save_crc16(b, len - 2)) return false;
     Settings s;
     const uint8_t *p = b + 2;
     s.wifiOn = *p & 1;
     s.ipManual = *p & 2;
+    s.webOn = *p & 4;
     p++;
     memcpy(s.ssid, p, SSID_LEN - 1); p += SSID_LEN;
     memcpy(s.pass, p, WPASS_LEN - 1); p += WPASS_LEN;
@@ -40,8 +42,10 @@ bool settings_decode(const uint8_t *b, size_t len, Settings &out) {
     memcpy(h, p, HOST_LEN - 1); p += HOST_LEN;
     host_sanitize(s.host, h);
     for (uint32_t *v : {&s.ip, &s.mask, &s.gw, &s.dns}) { *v = p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; p += 4; }
-    memcpy(s.pin, p, 4);
+    memcpy(s.pin, p, 4); p += 5;
     if (!pin_format_ok(s.pin)) s.pin[0] = 0;
+    if (b[1] >= 2) memcpy(s.webCode, p, 4);
+    if (!pin_format_ok(s.webCode)) s.webCode[0] = 0;
     out = s;
     return true;
 }

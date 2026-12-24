@@ -19,7 +19,7 @@ void NetService::begin() {
     Preferences p;
     if (p.begin(NS, false)) {   // de escritura para crear el espacio la primera vez; sin ajustes, valores de fábrica
         uint8_t b[SETTINGS_BYTES];
-        if (p.isKey(KEY) && p.getBytesLength(KEY) == sizeof b && p.getBytes(KEY, b, sizeof b) == sizeof b) settings_decode(b, sizeof b, set_);
+        if (p.isKey(KEY)) settings_decode(b, p.getBytes(KEY, b, sizeof b), set_);
         p.end();
     }
     cur_ = set_;

@@ -208,6 +208,13 @@ void test_adaptive_off_does_not_carry_result() {
     TEST_ASSERT_EQUAL(2, g.snap().effLevel);
 }
 
+void test_danger_ignores_equal_trade() {  // Cxd5 exd5: caballo por caballo
+    GameCore g;
+    TEST_ASSERT_TRUE(g.loadFen("4k3/8/2n1p3/3n4/8/2N5/8/4K3 w - -", true, 3));
+    TEST_ASSERT_TRUE(g.humanMove(sq("c3", "d5")));
+    TEST_ASSERT_FALSE(g.snap().awaiting);
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_new_game_snapshot);
@@ -230,5 +237,6 @@ int main() {
     RUN_TEST(test_adaptive_carries_to_next_game);
     RUN_TEST(test_adaptive_can_be_disabled);
     RUN_TEST(test_adaptive_off_does_not_carry_result);
+    RUN_TEST(test_danger_ignores_equal_trade);
     return UNITY_END();
 }

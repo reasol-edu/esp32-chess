@@ -52,11 +52,14 @@ int qs(Ctx &c, int depth, int alpha, int beta) {
 
 }  // namespace
 
-Danger analyze_danger(bool humanWhite) {
+int material_balance(bool white) { return diff(ce::board(), white); }
+
+Danger analyze_danger(bool humanWhite, int materialBefore) {
     Danger d;
     int8_t b[64];
     memcpy(b, ce::board(), 64);
     int base = diff(b, humanWhite);
+    if (materialBefore < base) base = materialBefore;
     ce::Move mv[256];
     int n = ce::legalMoves(mv, 256);
     Ctx c{humanWhite, 0};
@@ -67,7 +70,10 @@ Danger analyze_danger(bool humanWhite) {
         c.nodes++;
         int v = qs(c, 3, -100000, 100000);
         ce::undoPly();
-        if (v < worst) { worst = v; d.square = mv[i].to; }
+        if (v < worst) {
+            worst = v;
+            d.square = b[mv[i].to] ? mv[i].to : (mv[i].from & ~7) | (mv[i].to & 7);  // al paso: el peón está al lado
+        }
     }
     d.loss = base - worst;
     d.found = d.loss >= DANGER_MIN_LOSS && d.square >= 0;

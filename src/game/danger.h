@@ -9,7 +9,11 @@ struct Danger {
     int loss = 0;     // material que se perdería (centipeones), ya descontadas las recapturas
 };
 
-constexpr int DANGER_MIN_LOSS = 300;  // una pieza menor; un peón suelto no avisa
+constexpr int DANGER_MIN_LOSS = 220;  // un caballo a cambio de un peón; un peón suelto o un cambio igualado no avisan
+
+// Material (centipeones) de un bando menos el del otro en la posición actual del motor.
+int material_balance(bool white);
 
 // Precondición: le toca mover a la CPU. Deja el motor en la misma posición.
-Danger analyze_danger(bool humanWhite);
+// materialBefore: balance del humano ANTES de su jugada; así lo que acaba de comer cuenta y un cambio igualado no avisa.
+Danger analyze_danger(bool humanWhite, int materialBefore = 1000000);

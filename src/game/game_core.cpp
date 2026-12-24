@@ -156,12 +156,13 @@ bool GameCore::loadFen(const char *fen, bool humanWhite, int level) {
 }
 
 bool GameCore::humanMove(const ce::Move &m) {
+    int before = material_balance(snap_.humanWhite);
     if (!humanToMove() || !ce::play(m)) return false;
     awaiting_ = false;
     refresh();
     checkEnd();
     if (coach_ && !twoPlayer_ && !over()) {
-        danger_ = analyze_danger(snap_.humanWhite);
+        danger_ = analyze_danger(snap_.humanWhite, before);
         if (danger_.found) { awaiting_ = true; refresh(); }
     }
     return true;
@@ -179,13 +180,7 @@ bool GameCore::cpuMove(ce::Move *played) {
     }
     if (!ce::play(mv)) return false;
     if (played) *played = mv;
-    if (adaptive_) {  // balance de material desde el humano tras la jugada de la CPU
-        int w = 0, b = 0;
-        static const int V[7] = {0, 100, 320, 330, 500, 900, 0};
-        const int8_t *bd = ce::board();
-        for (int i = 0; i < 64; i++) { if (bd[i] > 0) w += V[bd[i]]; else if (bd[i] < 0) b += V[-bd[i]]; }
-        event_ = ad_.onMaterial(snap_.humanWhite ? w - b : b - w);
-    }
+    if (adaptive_) event_ = ad_.onMaterial(material_balance(snap_.humanWhite));  // tras la jugada de la CPU
     refresh();
     checkEnd();
     return true;

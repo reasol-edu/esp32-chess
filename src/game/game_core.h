@@ -100,10 +100,12 @@ public:
     // (pierde: queda como una rendición).
     bool clockTick(uint32_t nowMs);
     void clockPause(bool on) { paused_ = on; }
+    void clockHold(bool on) { hold_ = on; }     // a cero, esperar en vez de dar la partida por perdida
+    void clockRefund(uint32_t ms);              // devuelve a quien le toca hasta `ms` de lo gastado en este turno
     bool clockOn() const { return twoPlayer_ && clock_.minutes && !over() && snap_.plies > 0; }   // en juego, aunque esté en pausa
     bool clockRunning() const { return clockOn() && !paused_; }
     const ClockState &clock() const { return clock_; }
-    void setClock(const ClockState &c) { clock_ = snap_.clock = c; }
+    void setClock(const ClockState &c) { clock_ = snap_.clock = c; turnPly_ = -1; }
     void clearEvents() { snap_.lastOp = snap_.adaptEvent = 0; }  // avisos de un solo uso, ya entregados
 
 private:
@@ -141,7 +143,9 @@ private:
     void clockStart(int minutes);
     ClockState clock_;
     uint32_t clockLast_ = 0;
-    bool paused_ = false;
+    bool paused_ = false, hold_ = false;
+    int turnPly_ = -1;
+    uint32_t turnMs_ = 0;    // lo que se le ha contado a quien le toca en este turno
     int fell_ = 0;           // como Snapshot::flagFell
     static constexpr int32_t CLOCK_GRACE_MS = 60000;   // lo que recibe quien se quedó sin tiempo si se deshace
 };

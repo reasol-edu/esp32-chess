@@ -154,6 +154,7 @@ bool GameCore::resign(bool white) {
 void GameCore::clockStart(int minutes) {
     clock_.minutes = (uint8_t)minutes;
     clock_.left[0] = clock_.left[1] = minutes * 60000;
+    turnPly_ = -1;
     fell_ = 0;
 }
 
@@ -162,11 +163,20 @@ bool GameCore::clockTick(uint32_t now) {
     clockLast_ = now;
     if (!clockRunning() || dt <= 0) return false;
     int side = snap_.whiteToMove ? 0 : 1;
+    if (turnPly_ != snap_.plies) { turnPly_ = snap_.plies; turnMs_ = 0; }
+    if (dt > clock_.left[side]) dt = clock_.left[side];
+    turnMs_ += dt;
     clock_.left[side] -= dt;
-    if (clock_.left[side] > 0) return false;
-    clock_.left[side] = 0;
+    if (clock_.left[side] > 0 || hold_) return false;
     fell_ = side + 1;
     return resign(side == 0);
+}
+
+void GameCore::clockRefund(uint32_t ms) {
+    if (!clockOn() || turnPly_ != snap_.plies) return;
+    if (ms > turnMs_) ms = turnMs_;
+    turnMs_ -= ms;
+    clock_.left[snap_.whiteToMove ? 0 : 1] += ms;
 }
 
 void GameCore::applyResult(bool humanWon, bool humanLost) {
@@ -274,6 +284,7 @@ void GameCore::takeBack(int n) {
     resigned_ = 0;
     if (fell_) clock_.left[fell_ - 1] = CLOCK_GRACE_MS;   // si no, volvería a perder al instante
     fell_ = 0;
+    turnPly_ = -1;
     while (n-- > 0 && ce::plies() > 0) ce::undoPly();
     awaiting_ = false;
     ended_ = false;

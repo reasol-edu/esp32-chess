@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 #include "net_game.h"
+#include "net_clock.h"
 using namespace ce;
 
 static std::mt19937 rng(5);
@@ -235,10 +236,29 @@ void test_view() {
     t.n.link(t.key, false, 9); v = t.view(); TEST_ASSERT_TRUE(v.phase == NetPhase::PLAYING && !v.linked); TEST_ASSERT_EQUAL_STRING("Lucía", v.guest);
 }
 
+// Quien juega da señales cada 4 s. `alive(t)` dice si las da en ese momento; `link(t)`, si el aparato aún lo cree conectado.
+struct Ticking {
+    Table t; NetClock c; uint32_t now = 1000, heard = 1000; bool linked = true, fell = false;
+    Ticking(int left) { t.sit(true); t.host("e2e4"); step(0); ClockState k = t.g.clock(); k.left[1] = left; t.g.setClock(k); }
+    void step(int ms, bool alive = false) { for (int e = now + ms; (int)now < e || !ms; ms = 1) { if (alive && now % 4000 == 0) heard = now; c.before(t.g, linked, heard, now); fell |= t.g.clockTick(now); if (e == (int)now) break; now += 100; } }
+    int left() { return t.g.clock().left[1]; }
+};
+void test_clock_forgives_a_cut() {
+    { Ticking k(60000); k.step(20000, true); TEST_ASSERT_INT_WITHIN(200, 40000, k.left());      // pensando, con señales: corre
+      uint32_t h = k.heard; k.step(13000); TEST_ASSERT_INT_WITHIN(300, 60000 - (h - 1000), k.left());   // enmudece: solo cuenta hasta la última señal
+      k.linked = false; k.step(30000); TEST_ASSERT_INT_WITHIN(300, 60000 - (h - 1000), k.left());       // se le da por cortado, y no se le devuelve dos veces
+      k.linked = true; k.heard = k.now; int l = k.left(); k.step(3000); TEST_ASSERT_INT_WITHIN(200, l - 3000, k.left()); TEST_ASSERT_FALSE(k.fell); }
+    { Ticking k(3000); k.step(14000); TEST_ASSERT_FALSE(k.fell); TEST_ASSERT_INT_WITHIN(200, 3000, k.left());   // le quedaban 3 s y se corta: no pierde
+      k.linked = false; k.step(60000); TEST_ASSERT_FALSE(k.fell); TEST_ASSERT_FALSE(k.t.g.over()); }
+    { Ticking k(3000); k.step(3500); TEST_ASSERT_FALSE(k.fell); k.heard = k.now; k.step(300); TEST_ASSERT_TRUE(k.fell); TEST_ASSERT_EQUAL(2, k.t.g.snap().flagFell); }   // sigue ahí: sí pierde
+    { Ticking k(60000); k.step(2000); k.t.guest("e7e5"); k.heard = k.now; ClockState s = k.t.g.clock(); s.left[0] = 2000; k.t.g.setClock(s); k.step(5000, true); TEST_ASSERT_TRUE(k.fell); TEST_ASSERT_EQUAL(1, k.t.g.snap().flagFell); }   // al anfitrión no se le espera
+    { Ticking k(60000); k.step(5000); int l = k.left(); k.linked = false; k.step(100); TEST_ASSERT_GREATER_THAN(l, k.left()); TEST_ASSERT_LESS_OR_EQUAL(60000, k.left()); }
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_join_needs_the_host); RUN_TEST(test_denied_cancelled_and_forgotten); RUN_TEST(test_moves);
     RUN_TEST(test_undo_needs_agreement); RUN_TEST(test_resign_and_rematch_swaps_colours); RUN_TEST(test_undo_after_mate_cancels_rematch);
-    RUN_TEST(test_cut_and_return); RUN_TEST(test_leave); RUN_TEST(test_reopen_saved_game); RUN_TEST(test_hostile_network); RUN_TEST(test_view);
+    RUN_TEST(test_cut_and_return); RUN_TEST(test_leave); RUN_TEST(test_reopen_saved_game); RUN_TEST(test_hostile_network); RUN_TEST(test_view); RUN_TEST(test_clock_forgives_a_cut);
     return UNITY_END();
 }

@@ -214,6 +214,9 @@ async function start(){
   es.onerror=()=>{if(es!==mine)return;if(tries++)net("Sin conexión con el ajedrez. Reintentando…");retry(Math.min(8000,700*2**Math.min(tries,4)))};
 }
 setInterval(()=>{if(es&&Date.now()-heard>25000)retry(0)},5000);
+setInterval(()=>{   // a cero, el aparato solo espera a saber que seguimos aquí
+  if(role=="play"&&es&&S.p&&S.c[0]&&S.c[3]&&!S.over&&!!S.w==!!S.p.w&&S.c[S.w?1:2]<=performance.now()-sAt)post("cmd",{key:seat,do:"ping"}).catch(()=>{});
+},700);
 setInterval(()=>{if(es&&seat)post("cmd",{key:seat,do:"ping"}).catch(()=>{})},4000);   // sin esto, el aparato para el reloj y espera
 document.addEventListener("visibilitychange",()=>{   // quien juega sigue conectado mientras el navegador le deje
   if(document.hidden){if(!seat)stop();return}

@@ -60,6 +60,7 @@ private:
     void listen();
     void event(char *name, char *data, size_t n);
     void look();
+    bool out_of_time();
 
     uint32_t (*now_)();
     std::mutex mu_;                      // protege lo compartido; nunca se tiene cogido mientras se usa la red

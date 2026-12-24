@@ -315,6 +315,14 @@ void NetGuest::look() {
     }
 }
 
+bool NetGuest::out_of_time() {   // a cero, el anfitrión solo espera a saber que seguimos aquí
+    ClockState c;
+    bool run;
+    clock(c, run);
+    Guard g(mu_);
+    return run && snap_.whiteToMove == snap_.humanWhite && c.left[snap_.whiteToMove ? 0 : 1] <= 0;
+}
+
 bool NetGuest::step() {
     bool in, out, some;
     Addr to;
@@ -356,7 +364,7 @@ bool NetGuest::step() {
         if (!done) { hang_up(); retry_ = now_(); return true; }
         if (r.r == NetReply::CLOSED) { finish(GuestEnd::CLOSED); return true; }
     }
-    if (now_() - pinged_ > PING_MS) {
+    if (now_() - pinged_ > (out_of_time() ? 700 : PING_MS)) {
         pinged_ = now_();
         if (send_cmd(NetVerb::PING, NetCmd{NetOrder::LEAVE}, r) && r.r == NetReply::CLOSED) { /* el motivo llega por los eventos */ }
     }

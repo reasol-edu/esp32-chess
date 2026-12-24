@@ -188,6 +188,7 @@ esp_err_t WebServer::on_cmd(httpd_req_t *r) {
     if (!parse_cmd(body, n, c)) return httpd_resp_send_err(r, HTTPD_400_BAD_REQUEST, "");
     NetSeat seat = w->feed_->net_seat(c.key);
     w->heard_[(int)seat] = millis();
+    if (seat == NetSeat::GUEST) w->feed_->net_heard();
     NetReply a = seat == NetSeat::NONE ? NetReply::CLOSED : NetReply::OK;
     if (c.verb == NetVerb::CANCEL) w->feed_->net_cancel(c.key);
     else if (c.verb == NetVerb::ORDER && !w->feed_->net_command(c.key, c.cmd, a)) {

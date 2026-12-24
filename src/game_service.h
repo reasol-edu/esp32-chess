@@ -8,6 +8,7 @@
 #include "ui_game.h"
 #include "save_store_nvs.h"
 #include "web_server.h"
+#include "net_clock.h"
 
 class GameService : public GameHost, public GameFeed {
 public:
@@ -48,6 +49,7 @@ public:
     NetReply net_join(const char *name, uint32_t who, char key[NET_KEY_LEN]) override;
     void net_cancel(const char *key) override;
     NetSeat net_seat(const char *key) override;
+    void net_heard() override { heard_ = millis(); }
     void net_link(const char *key, bool up) override;
     bool net_command(const char *key, const NetCmd &c, NetReply &r) override;
 
@@ -71,6 +73,8 @@ private:
     NetReply host_order(NetOrder o, const ce::Move &m = {0, 0, 0});
     void net_loaded();
     struct Lock { SemaphoreHandle_t m; Lock(SemaphoreHandle_t x) : m(x) { xSemaphoreTake(m, portMAX_DELAY); } ~Lock() { xSemaphoreGive(m); } };
+    NetClock netClock_;
+    volatile uint32_t heard_ = 0;          // última señal del invitado
     NetSession session_;                   // protegida por mu_; las órdenes de la partida, solo desde la tarea del motor
     NewGameOpts offer_;                    // lo que se ofrece al abrirla (protegido por mu_)
     uint32_t netRev_ = 0;                  // cambia con ella

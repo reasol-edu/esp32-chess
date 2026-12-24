@@ -25,6 +25,7 @@ struct GameFeed {
     virtual NetReply net_join(const char *name, uint32_t who, char key[NET_KEY_LEN]) = 0;
     virtual void net_cancel(const char *key) = 0;
     virtual NetSeat net_seat(const char *key) = 0;
+    virtual void net_heard() = 0;          // quien juega ha dado señales de vida
     virtual void net_link(const char *key, bool up) = 0;
     virtual bool net_command(const char *key, const NetCmd &c, NetReply &r) = 0;   // espera a que se haga; false si no hay respuesta a tiempo
     // Buscar otras pantallas: la red dice dónde están

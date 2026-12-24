@@ -43,8 +43,10 @@ bool GameService::tick() {
         if (asked != session_.asking()) netRev_++;
         away = !session_.linked();
     }
-    core_.clockPause(core_.snap().net ? away : pause_ || guest_->board());   // en red no se para al abrir una ventana, sino cuando falta el otro
-    bool fell = core_.clockTick(millis());
+    const uint32_t heard = heard_, now = millis();
+    if (core_.snap().net) netClock_.before(core_, !away, heard, now);   // en red no se para al abrir una ventana, sino cuando falta el otro
+    else { core_.clockHold(false); core_.clockPause(pause_ || guest_->board()); }
+    bool fell = core_.clockTick(now);
     if (fell) publish();
     else share_clock();
     return fell;
@@ -158,7 +160,7 @@ NetReply GameService::net_join(const char *name, uint32_t who, char key[NET_KEY_
 }
 void GameService::net_cancel(const char *key) { Lock l(mu_); session_.cancel(key); netRev_++; }
 NetSeat GameService::net_seat(const char *key) { Lock l(mu_); return session_.seat(key); }
-void GameService::net_link(const char *key, bool up) { Lock l(mu_); session_.link(key, up, millis()); netRev_++; }
+void GameService::net_link(const char *key, bool up) { Lock l(mu_); if (up) heard_ = millis(); session_.link(key, up, millis()); netRev_++; }
 
 bool GameService::net_command(const char *key, const NetCmd &n, NetReply &r) {
     if (net_seat(key) != NetSeat::GUEST) { r = NetReply::CLOSED; return true; }

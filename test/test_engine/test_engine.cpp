@@ -165,6 +165,25 @@ void test_perft_deeper() {  // al paso, clavadas, coronaciones y pérdida de enr
     TEST_ASSERT_EQUAL(9467, perft_like(3));
 }
 
+void test_undo_restores_whole_position() {
+    TEST_ASSERT_TRUE(setFen("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq -"));
+    uint32_t r = 12345;
+    char fen0[100], fen1[100];
+    for (int step = 0; step < 60 && status() < ST_MATE; step++) {
+        toFen(fen0, sizeof fen0);
+        Move mv[256];
+        int n = legalMoves(mv, 256);
+        for (int i = 0; i < n; i++) {
+            TEST_ASSERT_TRUE(play(mv[i]));
+            TEST_ASSERT_TRUE(undoPly());
+            toFen(fen1, sizeof fen1);
+            TEST_ASSERT_EQUAL_STRING(fen0, fen1);
+        }
+        r = r * 1103515245u + 12345u;
+        TEST_ASSERT_TRUE(play(mv[(r >> 16) % n]));
+    }
+}
+
 void test_interrupted_search_keeps_a_sound_move() {  // la dama se pierde si no se mueve: una rama a medias no debe tapar eso
     for (int ms = 1; ms <= 40; ms += 3) {
         TEST_ASSERT_TRUE(setFen("r1b1kbnr/pppp1ppp/2n5/4p1q1/4P3/3P4/PPPN1PPP/R1BQKBNR w KQkq -"));  // Cf3 o Axg5: hay dama gratis
@@ -193,6 +212,7 @@ int main() {
     RUN_TEST(test_no_castling_with_another_rook);
     RUN_TEST(test_position_with_218_moves);
     RUN_TEST(test_perft_deeper);
+    RUN_TEST(test_undo_restores_whole_position);
     RUN_TEST(test_interrupted_search_keeps_a_sound_move);
     return UNITY_END();
 }

@@ -2466,16 +2466,26 @@ int solvefen(String s) {
 static const char *START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -";
 static const int MAXPLY = 1000;
 
-static position_t init_pos;
-static short init_pole[64];
-static step_t hist_step[MAXPLY];
-static String hist_key[MAXPLY + 1];  // posición tras cada jugada (índice 0 = inicial)
+// Historial: lo justo para deshacer una jugada sin volver a jugar la partida entera.
+struct hist_t {
+  step_t s;
+  uint8_t rights, pp;  // enroques y al paso ANTES de la jugada
+};
+static hist_t hist[MAXPLY];
+static uint64_t hist_key[MAXPLY + 1];  // huella de la posición tras cada jugada (índice 0 = inicial)
 static uint8_t hist_half[MAXPLY + 1];  // reloj de 50 jugadas
 static int hist_n = 0;
 
-static String position_key() {
-  String k = fenout(0);
-  return k;
+static uint8_t get_rights() { return pos[0].wrk | pos[0].wrq << 1 | pos[0].brk << 2 | pos[0].brq << 3; }
+
+static uint64_t position_key() {  // FNV-1a de 64 bits: tablero, turno, enroques y al paso
+  uint64_t h = 14695981039346656037ULL;
+  auto mix = [&h](uint8_t v) { h = (h ^ v) * 1099511628211ULL; };
+  for (int i = 0; i < 64; i++) mix((uint8_t)pole[i]);
+  mix(pos[0].w);
+  mix(get_rights());
+  mix(pos[0].pp);
+  return h;
 }
 
 static void prepare_root() {
@@ -2531,16 +2541,9 @@ static void apply_step(step_t s) {
 }
 
 static void snapshot_initial() {
-  init_pos = pos[0];
-  for (int i = 0; i < 64; i++) init_pole[i] = pole[i];
   hist_n = 0;
   hist_key[0] = position_key();
   hist_half[0] = 0;
-}
-
-static void restore_initial() {
-  pos[0] = init_pos;
-  for (int i = 0; i < 64; i++) pole[i] = init_pole[i];
 }
 
 static Move to_move(const step_t &s) {
@@ -2550,8 +2553,6 @@ static Move to_move(const step_t &s) {
   m.promo = (s.type >= 4) ? "nbrq"[s.type - 4] : 0;
   return m;
 }
-
-void ce_noop() {}
 
 bool setFen(const char *f) {
   halt = 0;
@@ -2588,7 +2589,7 @@ bool play(const Move &m) {
       if (hist_n >= MAXPLY) return false;
       step_t s = st[i];
       bool reset = (abs(s.f1) == fp) || s.f2 != 0 || s.type == 1;
-      hist_step[hist_n] = s;
+      hist[hist_n] = {s, get_rights(), pos[0].pp};
       apply_step(s);
       hist_n++;
       hist_half[hist_n] = reset ? 0 : hist_half[hist_n - 1] + 1;
@@ -2601,24 +2602,28 @@ bool play(const Move &m) {
 
 bool undoPly() {
   if (hist_n == 0) return false;
-  int target = hist_n - 1;
-  restore_initial();
-  for (int i = 0; i < target; i++) apply_step(hist_step[i]);
-  hist_n = target;
-  return true;
+  hist_t &h = hist[--hist_n];
+  pos[0].w = !pos[0].w;
+  backstep(0, h.s);
+  pos[0].wrk = h.rights & 1;
+  pos[0].wrq = h.rights >> 1 & 1;
+  pos[0].brk = h.rights >> 2 & 1;
+  pos[0].brq = h.rights >> 3 & 1;
+  pos[0].pp = h.pp;
+  return true;  // pesos y reyes los recalcula prepare_root antes de generar jugadas
 }
 
 int plies() { return hist_n; }
 
 bool historyMove(int i, Move &m) {
   if (i < 0 || i >= hist_n) return false;
-  m = to_move(hist_step[i]);
+  m = to_move(hist[i].s);
   return true;
 }
 
 bool lastMove(Move &m) {
   if (!hist_n) return false;
-  m = to_move(hist_step[hist_n - 1]);
+  m = to_move(hist[hist_n - 1].s);
   return true;
 }
 
@@ -2628,7 +2633,7 @@ Status status() {
   int chk = pos[0].w ? check_w() : check_b();
   if (n == 0) return chk ? ST_MATE : ST_STALEMATE;
   if (is_draw()) return ST_DRAW_MATERIAL;
-  if (hist_half[hist_n] >= 100) return ST_DRAW_50;
+  if (hist_half[hist_n] >= 100 || hist_n >= MAXPLY) return ST_DRAW_50;  // historial lleno: tablas, no un bloqueo
   int rep = 0;
   for (int i = 0; i <= hist_n; i++)
     if (hist_key[i] == hist_key[hist_n]) rep++;

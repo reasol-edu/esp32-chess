@@ -1,6 +1,7 @@
 #include "ui_config.h"
 #include <stdio.h>
 #include <string.h>
+#include <initializer_list>
 #include "ip_logic.h"
 #include "pin_lock.h"
 #include "version.h"
@@ -120,6 +121,7 @@ static void header(const char *title, void (*back)()) { lv_label_set_text(title_
 static void page_home();
 static void page_wifi();
 static void page_ip();
+static void page_live();
 static void page_pin();
 static void page_reset();
 static void page_about();
@@ -243,6 +245,8 @@ static lv_obj_t *pin_title, *pin_msg, *pin_dot[4];
 static void (*pin_ok)(), (*pin_cancel)();
 enum { PIN_CHECK, PIN_FIRST, PIN_REPEAT };
 static int pin_mode;
+static const char *pin_what;         // "PIN", o "código" para el de la página web, que se elige con el mismo teclado
+static char (Settings::*pin_field)[5];
 
 static void pin_paint() {
     for (int i = 0; i < 4; i++) lv_obj_set_style_bg_color(pin_dot[i], C(pin_buf[i] ? AMBER : LINE), 0);
@@ -271,16 +275,16 @@ static void pin_done() {
         strcpy(pin_new, pin_buf);
         pin_mode = PIN_REPEAT;
         pin_clear();
-        lv_label_set_text(pin_title, "Repite el PIN");
+        lv_label_set_text_fmt(pin_title, "Repite el %s", pin_what);
         pin_say("Para comprobar que está bien");
     } else if (strcmp(pin_new, pin_buf)) {
         pin_mode = PIN_FIRST;
         pin_clear();
-        lv_label_set_text(pin_title, "PIN nuevo");
+        lv_label_set_text_fmt(pin_title, "%s nuevo", pin_what);
         pin_say("No coincidían. Empieza otra vez", BAD);
     } else {
         Settings s = host->settings();
-        strcpy(s.pin, pin_new);
+        strcpy(s.*pin_field, pin_new);
         host->apply(s);
         pin_clear();
         close_modal();
@@ -298,6 +302,8 @@ static void pin_key(const char *k) {
 }
 
 static void pin_pad(int mode, const char *title, const char *msg, void (*ok)(), void (*cancel)()) {
+    pin_what = "PIN";
+    pin_field = &Settings::pin;
     show_modal(620, 590, title);
     lv_obj_t *p = modal_panel();
     pin_title = lv_obj_get_child(p, 0);
@@ -339,7 +345,16 @@ static const char *net_text(const NetStatus &n, const Settings &s) {
     }
 }
 
-static lv_obj_t *home_wifi;
+static const char *live_text(const Settings &s, const NetStatus &n, const WebStatus &w) {
+    static char b[32];
+    if (!s.webOn) return "Apagado";
+    if (n.state != NetState::CONNECTED) return "Necesita el WiFi";
+    if (!w.viewers) return "Nadie mirando";
+    snprintf(b, sizeof b, w.viewers == 1 ? "1 mirando" : "%d mirando", w.viewers);
+    return b;
+}
+
+static lv_obj_t *home_wifi, *home_live;
 static lv_obj_t *home_card(int i, const char *icon, uint32_t col, const char *title, const char *sub, void (*page)()) {
     lv_obj_t *c = box(content, 20 + (i % 3) * 332, 16 + (i / 3) * 240, 320, 224, CARD, 30);
     lv_obj_set_style_border_width(c, 2, 0);
@@ -357,10 +372,16 @@ static void page_home() {
     header("Configuración", leave);
     Settings s = host->settings();
     home_wifi = home_card(0, LV_SYMBOL_WIFI, BLUE, "WiFi", "", page_wifi);
-    home_card(1, LV_SYMBOL_EYE_CLOSE, AMBER, "PIN", s.pin[0] ? "Activado" : "Desactivado", page_pin);
-    home_card(2, LV_SYMBOL_TRASH, RED, "Restablecer", "Valores de fábrica", page_reset);
-    home_card(3, LV_SYMBOL_LIST, GREEN, "Acerca de", "Versión " APP_VERSION, page_about);
-    tick_fn = [] { set_label(home_wifi, net_text(host->net_status(), host->settings())); };
+    home_live = home_card(1, LV_SYMBOL_EYE_OPEN, GREEN, "En directo", "", page_live);
+    home_card(2, LV_SYMBOL_EYE_CLOSE, AMBER, "PIN", s.pin[0] ? "Activado" : "Desactivado", page_pin);
+    home_card(3, LV_SYMBOL_TRASH, RED, "Restablecer", "Valores de fábrica", page_reset);
+    home_card(4, LV_SYMBOL_LIST, 0xB07CE0, "Acerca de", "Versión " APP_VERSION, page_about);
+    tick_fn = [] {
+        Settings c = host->settings();
+        NetStatus n = host->net_status();
+        set_label(home_wifi, net_text(n, c));
+        set_label(home_live, live_text(c, n, host->web_status()));
+    };
 }
 
 // ── WiFi ──────────────────────────────────────────────────────────────────
@@ -577,6 +598,92 @@ static void page_ip() {
     button(c, "Aplicar", GREEN, 504, 380, 456, 70, [](lv_event_t *e) { apply_ip(e); });
 }
 
+// ── En directo: seguir la partida desde un navegador ──────────────────────
+static lv_obj_t *l_sw, *l_state, *l_url, *l_ip, *l_qr, *l_hint, *l_wifi;
+static uint32_t qr_ip;
+
+static void tick_live() {
+    Settings s = host->settings();
+    NetStatus n = host->net_status();
+    WebStatus w = host->web_status();
+    bool on = s.webOn && n.state == NetState::CONNECTED;
+    set_label(l_state, live_text(s, n, w));
+    lv_obj_set_style_text_color(l_state, C(on && w.viewers ? GOOD : s.webOn && !on ? AMBER : MUTED), 0);
+    if (on) {
+        char ip[16], b[64];
+        ip_text(n.ip, ip);
+        snprintf(b, sizeof b, "%s.local", s.host);
+        set_label(l_url, b);
+        snprintf(b, sizeof b, "o bien  %s", ip);
+        set_label(l_ip, b);
+        if (qr_ip != n.ip) {   // con la IP: hay móviles que no entienden los nombres .local
+            qr_ip = n.ip;
+            snprintf(b, sizeof b, "http://%s/", ip);
+            lv_qrcode_update(l_qr, b, strlen(b));
+        }
+    }
+    lv_obj_t *const SHOW[] = {l_url, l_ip, l_qr};
+    for (lv_obj_t *o : SHOW) if (on) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
+    bool need = s.webOn && !on;
+    if (need) lv_obj_remove_flag(l_wifi, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(l_wifi, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_y(l_hint, on ? 336 : need ? 280 : 170);
+    set_label(l_hint, on ? "Escanea el QR con un móvil que esté en el mismo WiFi, o escribe la dirección en su navegador."
+                         : need ? net_text(n, s) : "Actívalo para seguir la partida desde un móvil, una tableta o un ordenador del mismo WiFi. Desde ahí solo se puede mirar.");
+}
+
+static void page_live() {
+    header("En directo", go_home);
+    Settings s = host->settings();
+    lv_obj_t *l = box(content, 20, 16, 412, 470, CARD, 30);
+    text(l, "Página web", F32, TXT, 24, 24);
+    l_sw = lv_switch_create(l);
+    lv_obj_set_pos(l_sw, 304, 20);
+    lv_obj_set_size(l_sw, 90, 48);
+    lv_obj_set_style_bg_color(l_sw, C(LINE), 0);
+    lv_obj_set_style_bg_color(l_sw, C(GREEN), LV_PART_INDICATOR | LV_STATE_CHECKED);
+    if (s.webOn) lv_obj_add_state(l_sw, LV_STATE_CHECKED);
+    lv_obj_add_event_cb(l_sw, [](lv_event_t *) {
+        Settings c = host->settings();
+        c.webOn = lv_obj_has_state(l_sw, LV_STATE_CHECKED);
+        host->apply(c);
+        tick_live();
+    }, LV_EVENT_VALUE_CHANGED, nullptr);
+    l_state = line(l, "", F28, MUTED, 24, 88, 364);
+    bool code = s.webCode[0];
+    text(l, code ? "Código para mirar" : "Sin código", F28, TXT, 24, 176);
+    if (code) text(l, s.webCode, F48, AMBER, 24, 218);
+    else text(l, "Puede mirar cualquiera que esté en el mismo WiFi", F28, MUTED, 24, 216, 364);
+    lv_event_cb_t set = [](lv_event_t *) {
+        pin_pad(PIN_FIRST, "Código nuevo", "Elige 4 cifras", [] { toast("Código guardado", GOOD); go(page_live); }, nullptr);
+        pin_what = "código";
+        pin_field = &Settings::webCode;
+    };
+    if (code) {
+        button(l, "Cambiar", BLUE, 24, 376, 176, 70, set);
+        button(l, "Quitar", LINE, 212, 376, 176, 70, [](lv_event_t *) {
+            Settings c = host->settings();
+            c.webCode[0] = 0;
+            host->apply(c);
+            go(page_live);
+        });
+    } else button(l, "Poner un código", BLUE, 24, 376, 364, 70, set);
+
+    lv_obj_t *r = box(content, 452, 16, 552, 470, CARD, 30);
+    l_qr = lv_qrcode_create(r);
+    lv_qrcode_set_size(l_qr, 190);
+    lv_qrcode_set_quiet_zone(l_qr, true);
+    lv_obj_set_pos(l_qr, 181, 24);
+    qr_ip = 0;
+    l_url = text(r, "", F42, TXT, 16, 226, 520);
+    lv_obj_set_height(l_url, lv_font_get_line_height(F42));
+    lv_label_set_long_mode(l_url, LV_LABEL_LONG_DOT);
+    l_ip = text(r, "", F28, MUTED, 16, 284, 520);
+    l_hint = text(r, "", F28, MUTED, 30, 336, 492);
+    for (lv_obj_t *o : {l_url, l_ip, l_hint}) lv_obj_set_style_text_align(o, LV_TEXT_ALIGN_CENTER, 0);
+    l_wifi = button(r, "Ir a WiFi", BLUE, 146, 180, 260, 76, [](lv_event_t *) { go_wifi(); });
+    tick_fn = tick_live;
+}
+
 // ── PIN ───────────────────────────────────────────────────────────────────
 static void page_pin() {
     header("PIN", go_home);
@@ -612,7 +719,7 @@ static void do_reset_all() {
 static void page_reset() {
     header("Restablecer", go_home);
     static const struct { const char *t, *d, *b; uint32_t col; } R[] = {
-        {"Borrar los ajustes", "Quita la red WiFi, el nombre en la red y el PIN. Las partidas no se tocan.", "Borrar", 0xE8641B},
+        {"Borrar los ajustes", "Quita la red WiFi, el nombre en la red, el código para mirar y el PIN. Las partidas no se tocan.", "Borrar", 0xE8641B},
         {"Borrar todo", "Deja el aparato como nuevo: también borra las partidas guardadas y los nombres.", "Borrar todo", RED}};
     for (int i = 0; i < 2; i++) {
         lv_obj_t *c = box(content, 20, 16 + i * 240, 984, 220, CARD, 30);
@@ -680,7 +787,7 @@ void ui_config_open(void (*closed)()) {
 }
 
 void ui_config_debug_open(const char *p) {
-    static const struct { const char *n; void (*f)(); } P[] = {{"home", page_home}, {"wifi", page_wifi}, {"ip", page_ip}, {"pin", page_pin}, {"reset", page_reset}, {"about", page_about}};
+    static const struct { const char *n; void (*f)(); } P[] = {{"home", page_home}, {"wifi", page_wifi}, {"ip", page_ip}, {"live", page_live}, {"pin", page_pin}, {"reset", page_reset}, {"about", page_about}};
     for (auto &x : P) if (!strcmp(x.n, p)) go(x.f);
 }
 

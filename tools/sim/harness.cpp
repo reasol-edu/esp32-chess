@@ -187,6 +187,11 @@ int main(int argc, char **argv) {
     else if (scene == "cfg_reset_ask") { page("reset"); click(830, 460); run(300); }
     else if (scene == "cfg_lock_reset") { click(932, 50); run(300); pin("1234"); run(300); ui_config_debug_open("reset"); run(300); click(830, 220); run(300); click(700, 440); run(300); pin("1234"); run(600); printf("borrados=%d pin='%s'\n", cfg.resets, cfg.s.pin); }
     else if (scene == "cfg_about") page("about");
+    else if (scene == "cfg_live" || scene == "cfg_net_live_off") page("live");
+    else if (scene == "cfg_live_nowifi") { page("live"); click(370, 156); run(400); }
+    else if (scene == "cfg_net_live" || scene == "cfg_net_live_code") { cfg.s.webOn = true; if (scene != "cfg_net_live") strcpy(cfg.s.webCode, "4821"); page("live"); run(2500); }
+    else if (scene == "cfg_net_live_set") { page("live"); run(200); click(220, 520); run(200); pin("77"); run(100); pin("31"); run(100); pin("7"); }
+    else if (scene == "cfg_net_live_home") { cfg.s.webOn = true; page("home"); run(2500); }
     else if (scene == "resume" || scene == "resume_two") {          // pregunta al encender
     } else if (scene == "resume_go" || scene == "resume_two_go") { click(674, 425); run(1500);
     } else if (scene == "resume_other") { click(350, 425); run(300);

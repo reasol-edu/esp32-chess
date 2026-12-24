@@ -102,6 +102,7 @@ boolean stats = 1;
 int lastbestdepth = 0;
 step_t lastbeststep;
 volatile boolean halt = 0;  // lo activa stop() desde otra tarea
+boolean first_pass = 0;     // primera pasada: el tiempo no la corta, para tener siempre una jugada comparada con todas las demás
 boolean aborted = 0;        // la búsqueda en curso se ha interrumpido: lo que devuelvan las ramas a medias no vale
 
 const short column[64] = {
@@ -1502,10 +1503,11 @@ int evaluate(int l) {  //
 static bool has_room(int l) {
   return l < MAXDEPTH - 1 && (pos[l - 1].steps - step_stack) + pos[l - 1].n_steps + 1 + MAXSTEPS <= STEP_STACK;
 }
+static bool time_up() { return !first_pass && millis() - starttime > timelimith; }
 // Interrumpe la búsqueda por stop() o por tiempo; el reloj se mira cada 512 nodos.
 static bool must_abort() {
   static unsigned ticks = 0;
-  if (!aborted && (halt || ((++ticks & 511) == 0 && millis() - starttime > timelimith))) aborted = 1;
+  if (!aborted && (halt || ((++ticks & 511) == 0 && time_up()))) aborted = 1;
   return aborted;
 }
 
@@ -2219,7 +2221,7 @@ int alphaBeta(int l, int alpha, int beta, int depthleft) {
       Serial.print(" = " + String(tmp));
     }
     if (alpha >= beta) return alpha;
-    if (halt || (l < 3 && millis() - starttime > timelimith)) {  //
+    if (halt || (l < 3 && time_up())) {  //
       aborted = 1;
       return score;
     }
@@ -2361,6 +2363,7 @@ boolean solve_step() {
 
   stats = 1;
 
+  first_pass = 1;
   while (level <= max_level) {
     if (TRACE > 0) {
       Serial.print(F("******* LEVEL="));
@@ -2392,6 +2395,7 @@ boolean solve_step() {
     // int sec=(millis()-starttime)/1000;
     fdepth = 4;
     score = alphaBeta(0, ALPHA, BETA, level);
+    first_pass = 0;
     unsigned long tim = millis() - starttime;
     boolean out = 0;
     if (score >= BETA) out = 1;

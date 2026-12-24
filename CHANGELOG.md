@@ -10,6 +10,11 @@ y las versiones, [SemVer](https://semver.org/lang/es/).
 - Jugar entre dos pantallas: *Buscar partidas* enseña las que ofrecen otros ajedreces del mismo WiFi, y se entra tocando una. Si no aparece, se puede escribir su dirección. Los dos aparatos tienen que hablar la misma versión de la API; si no, dice cuál hay que actualizar.
 - Mientras se juega en otra pantalla, las partidas, los nombres y la partida a medias de esta no se tocan.
 
+### Corregido
+
+- En las partidas en red, un corte ya no quita tiempo: si el otro deja de dar señales mientras le toca, su reloj se para a los 6 segundos y recupera los que se le habían contado. Antes podía perder la partida por tiempo.
+- Apagar *Jugar* con *Mirar* encendido no cortaba a quien estaba jugando.
+
 ## [0.3.0] - 2026-12-24
 
 ### Añadido

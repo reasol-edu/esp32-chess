@@ -12,7 +12,7 @@ void GameService::begin() {
     xTaskCreatePinnedToCore(taskEntry, "chess", 24 * 1024, this, 1, nullptr, 1);
 }
 
-void GameService::post(const Cmd &c) { xQueueSend(q_, &c, 0); }
+void GameService::post(const Cmd &c) { xQueueSend(q_, &c, pdMS_TO_TICKS(20)); }
 void GameService::post_new(const NewGameOpts &o) { Cmd c{}; c.type = NEW; c.opts = o; post(c); }
 void GameService::post_human_move(const ce::Move &m) { Cmd c{}; c.type = MOVE; c.move = m; post(c); }
 void GameService::post_undo() { Cmd c{}; c.type = UNDO; post(c); }
@@ -55,9 +55,11 @@ void GameService::thinkIfNeeded() {
     core_.cpuMove();
     uint32_t dt = millis() - t0;
     Serial.printf("[chess] CPU nivel %d: %lu ms\n", core_.snap().level, (unsigned long)dt);
-    // Niveles bajos contestan en milisegundos: una pausa mínima para que parezca que piensa.
-    const uint32_t MIN_THINK_MS = 800;
-    if (core_.snap().level <= 2 && dt < MIN_THINK_MS) vTaskDelay(pdMS_TO_TICKS(MIN_THINK_MS - dt));
+    // Pausa mínima: los niveles bajos contestan en milisegundos y así parece que piensan; en los demás, da tiempo a ver
+    // la jugada propia antes de una respuesta inmediata (forzada). Una orden nueva de la UI la interrumpe.
+    const uint32_t minMs = core_.snap().level <= 2 ? 800 : 500;
+    Cmd c;
+    if (dt < minMs) xQueuePeek(q_, &c, pdMS_TO_TICKS(minMs - dt));
     publish();
 }
 
@@ -69,7 +71,10 @@ void GameService::run() {
             case NEW: core_.newGame(c.opts); break;
             case MOVE: core_.humanMove(c.move); break;
             case UNDO: core_.undo(); break;
-            case HINT: core_.hint(); break;
+            case HINT:  // si ya hay otra orden esperando (jugó sin esperar a la pista), la pista sobra
+                if (!uxQueueMessagesWaiting(q_)) core_.hint();
+                if (uxQueueMessagesWaiting(q_)) continue;
+                break;
             case CONFIRM: core_.confirm(); break;
             case RESIGN: core_.resign(c.white); break;
             case SAVE: core_.saveSlot(c.slot); break;
@@ -77,6 +82,6 @@ void GameService::run() {
             case DELETE_: core_.deleteSlot(c.slot); break;
         }
         publish();
-        thinkIfNeeded();
+        if (!uxQueueMessagesWaiting(q_)) thinkIfNeeded();  // con órdenes pendientes, primero se atienden
     }
 }

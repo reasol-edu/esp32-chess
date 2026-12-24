@@ -7,6 +7,7 @@ y las versiones, [SemVer](https://semver.org/lang/es/).
 
 ### Añadido
 
+- Guardado automático de la partida en curso tras cada turno, con el reloj incluido. Al encender se ofrece seguirla. No ocupa ninguno de los tres huecos y solo escribe en la flash si la partida ha cambiado.
 - Botón *Volver* en la ventana de nueva partida (si hay una en curso) y en la de coronación: tocar *Nueva* sin querer ya no obliga a perder la partida.
 - *Deshacer* funciona también después del mate o de las tablas, y revierte el ajuste del modo adaptable de esa partida.
 - Mensajes mientras se busca una pista y al tocar una pieza que no se puede mover.

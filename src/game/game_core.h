@@ -46,7 +46,9 @@ struct Snapshot {
     int resigned;    // 0 nadie, 1 se rindieron las blancas, 2 las negras
     char name1[NAME_LEN], name2[NAME_LEN];
     GamePrefs prefs; // últimas opciones elegidas (para precargar el diálogo)
-    int lastOp;      // última operación de guardado: 1 guardada, 2 cargada, 3 borrada; −1/−2/−3 fallo de cada una
+    int lastOp;      // última operación de guardado: 1 guardada, 2 cargada, 3 borrada, 4 reanudada; en negativo, fallo de cada una
+    SlotInfo resume;     // partida interrumpida que había al arrancar (guardado automático)
+    ClockState clock;    // reloj de la partida reanudada (válido con lastOp == 4)
     bool hasHint;
     ce::Move hint;
     uint32_t seq;  // se incrementa con cada cambio
@@ -66,11 +68,15 @@ public:
     bool cpuMayMove() const { return cpuToMove() && !awaiting_; }  // turno de la CPU y sin aviso pendiente
     bool confirm();
     // Partidas guardadas (3 huecos). Sin almacén asignado, todo falla sin efecto.
-    void setStore(SaveStore *s) { store_ = s; loadPrefs(); refreshSlots(); }
+    void setStore(SaveStore *s) { store_ = s; loadPrefs(); refreshSlots(); readAuto(); }
     void refreshSlotsForTest() { refreshSlots(); }  // si el almacén se modifica por fuera
     bool saveSlot(int slot);    // guarda la partida actual
     bool loadSlot(int slot);    // sustituye la actual; si el hueco es inválido, la actual no cambia
     bool deleteSlot(int slot);                     // el humano sigue adelante pese al aviso
+    // Guardado automático: llamar cuando la partida lleva un momento quieta. Escribe solo si le toca a una persona y la
+    // partida ha cambiado; borra el registro si ha terminado. Devuelve true si ha tocado el almacén.
+    bool autosave(const ClockState &clock);
+    bool resumeAuto();          // recupera la partida interrumpida
     bool over() const { return snap_.status >= ce::ST_MATE || resigned_ != 0; }
     bool humanMove(const ce::Move &m);  // jugada del humano (debe ser legal)
     bool cpuMove(ce::Move *played = nullptr);  // calcula y juega la respuesta de la CPU
@@ -94,6 +100,12 @@ private:
     Adaptive ad_;
     void checkEnd();
     void refreshSlots();
+    size_t encodeGame(uint8_t *buf);                  // partida actual; longitud o 0 si no se puede guardar
+    bool decodeGame(const uint8_t *buf, size_t len);  // la sustituye; si no es válida, la actual no cambia
+    void readAuto();
+    bool eraseAuto();
+    uint32_t autoSig_ = 0;   // huella (longitud y CRC) de lo que hay en el registro automático; 0 = vacío
+    bool autoMine_ = false;  // ese registro es de la partida en curso, no de una anterior
     SaveStore *store_ = nullptr;
     SlotInfo slots_[SAVE_SLOTS];
     bool fromFen_ = false, twoPlayer_ = false;

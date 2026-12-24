@@ -2,6 +2,8 @@
 #include <string.h>
 #include <vector>
 
+static uint8_t save_buf[SAVE_MAX_BYTES + CLOCK_BYTES];  // compartido: GameCore se usa desde una sola tarea
+
 GameCore::GameCore() : rng_(2463534242u) { memset(&snap_, 0, sizeof snap_); snap_.humanWhite = true; }
 
 uint32_t GameCore::next() {  // xorshift32
@@ -70,6 +72,7 @@ void GameCore::newGame(bool humanWhite, int level, bool coach, bool adaptive) {
 void GameCore::newGame(const NewGameOpts &o) {
     ce::newGame();
     snap_.game++;
+    autoMine_ = false;  // el registro automático sigue siendo el de la partida anterior hasta que en esta se juegue algo
     endDelta_ = 0;
     twoPlayer_ = o.twoPlayer;
     snap_.humanWhite = twoPlayer_ ? true : o.humanWhite;
@@ -237,88 +240,97 @@ bool GameCore::hint() {
 }
 
 // ── Partidas guardadas ──────────────────────────────────────────────────
+static SlotInfo slot_info(const uint8_t *buf, size_t len) {
+    SlotInfo s;
+    SaveReader r;
+    if (!r.parse(buf, len)) return s;
+    const SaveHeader &h = r.header();
+    s.used = true;
+    s.humanWhite = h.humanWhite;
+    s.twoPlayer = h.twoPlayer;
+    memcpy(s.name1, h.name1, NAME_LEN);
+    memcpy(s.name2, h.name2, NAME_LEN);
+    s.level = h.level;
+    s.plies = h.plies;
+    return s;
+}
+
 void GameCore::refreshSlots() {
-    static uint8_t buf[SAVE_MAX_BYTES];
+    uint8_t *buf = save_buf;
     for (int i = 0; i < SAVE_SLOTS; i++) {
-        slots_[i] = SlotInfo();
-        int n = store_ ? store_->read(i, buf, sizeof buf) : -1;
-        SaveReader r;
-        if (n > 0 && r.parse(buf, n)) {
-            slots_[i].used = true;
-            slots_[i].humanWhite = r.header().humanWhite;
-            slots_[i].twoPlayer = r.header().twoPlayer;
-            memcpy(slots_[i].name1, r.header().name1, NAME_LEN);
-            memcpy(slots_[i].name2, r.header().name2, NAME_LEN);
-            slots_[i].level = r.header().level;
-            slots_[i].plies = r.header().plies;
-        }
+        int n = store_ ? store_->read(i, buf, SAVE_MAX_BYTES) : -1;
+        slots_[i] = n > 0 ? slot_info(buf, n) : SlotInfo();
     }
     snap_.seq++;
     snap_.prefs = prefs_;  // al asignar el almacén ya están leídas las preferencias
     for (int i = 0; i < SAVE_SLOTS; i++) snap_.slots[i] = slots_[i];
 }
 
-bool GameCore::saveSlot(int slot) {
-    static uint8_t buf[SAVE_MAX_BYTES];
-    bool ok = store_ && slot >= 0 && slot < SAVE_SLOTS && !fromFen_ && ce::plies() > 0 && resigned_ == 0;
-    if (ok) {
-        SaveHeader h;
-        h.humanWhite = snap_.humanWhite;
-        h.coach = coach_;
-        h.adaptive = adaptive_;
-        h.level = (uint8_t)snap_.level;
-        h.adj = (int8_t)ad_.adj;
-        h.twoPlayer = twoPlayer_;
-        memcpy(h.name1, name1_, NAME_LEN);
-        memcpy(h.name2, name2_, NAME_LEN);
-        SaveWriter w(buf, sizeof buf);
-        ok = w.begin(h);
-        for (int i = 0; ok && i < ce::plies(); i++) {
-            ce::Move m;
-            ok = ce::historyMove(i, m) && w.add(m);
-        }
-        size_t n = ok ? w.finish() : 0;
-        ok = n > 0 && store_->write(slot, buf, n);
+size_t GameCore::encodeGame(uint8_t *buf) {
+    if (fromFen_ || ce::plies() == 0 || resigned_) return 0;
+    SaveHeader h;
+    h.humanWhite = snap_.humanWhite;
+    h.coach = coach_;
+    h.adaptive = adaptive_;
+    h.level = (uint8_t)snap_.level;
+    h.adj = (int8_t)ad_.adj;
+    h.twoPlayer = twoPlayer_;
+    memcpy(h.name1, name1_, NAME_LEN);
+    memcpy(h.name2, name2_, NAME_LEN);
+    SaveWriter w(buf, SAVE_MAX_BYTES);
+    bool ok = w.begin(h);
+    for (int i = 0; ok && i < ce::plies(); i++) {
+        ce::Move m;
+        ok = ce::historyMove(i, m) && w.add(m);
     }
+    return ok ? w.finish() : 0;
+}
+
+bool GameCore::saveSlot(int slot) {
+    size_t n = store_ && slot >= 0 && slot < SAVE_SLOTS ? encodeGame(save_buf) : 0;
+    bool ok = n > 0 && store_->write(slot, save_buf, n);
     if (ok) refreshSlots();
     op_ = ok ? 1 : -1;
     refresh();
     return ok;
 }
 
-bool GameCore::loadSlot(int slot) {
-    static uint8_t buf[SAVE_MAX_BYTES];
+bool GameCore::decodeGame(const uint8_t *buf, size_t len) {
     SaveReader r;
-    int n = (store_ && slot >= 0 && slot < SAVE_SLOTS) ? store_->read(slot, buf, sizeof buf) : -1;
-    bool ok = n > 0 && r.parse(buf, n);
+    if (!r.parse(buf, len)) return false;
+    // Guardar la partida actual para restaurarla si el hueco no se puede rejugar (jugada ilegal)
+    std::vector<ce::Move> old;
+    for (int i = 0; i < ce::plies(); i++) { ce::Move m; if (ce::historyMove(i, m)) old.push_back(m); }
+    ce::newGame();
+    bool ok = true;
+    for (int i = 0; ok && i < r.header().plies; i++) ok = ce::play(r.move(i));
     if (ok) {
-        // Guardar la partida actual para restaurarla si el hueco no se puede rejugar (jugada ilegal)
-        std::vector<ce::Move> old;
-        for (int i = 0; i < ce::plies(); i++) { ce::Move m; if (ce::historyMove(i, m)) old.push_back(m); }
+        const SaveHeader &h = r.header();
+        snap_.humanWhite = h.humanWhite;
+        snap_.level = h.level < LEVEL_COUNT ? h.level : LEVEL_COUNT - 1;
+        twoPlayer_ = h.twoPlayer;
+        coach_ = h.coach && !twoPlayer_;
+        adaptive_ = h.adaptive && !twoPlayer_;
+        memcpy(name1_, h.name1, NAME_LEN);
+        memcpy(name2_, h.name2, NAME_LEN);
+        resigned_ = 0;
+        ad_.adj = h.adj < -Adaptive::MAX_ADJ ? -Adaptive::MAX_ADJ : (h.adj > Adaptive::MAX_ADJ ? Adaptive::MAX_ADJ : h.adj);
+        ad_.cooldown = 0;
+        endDelta_ = 0;
+        snap_.game++;
+        awaiting_ = false;
+        fromFen_ = false;
+        event_ = 0;
+    } else {
         ce::newGame();
-        for (int i = 0; ok && i < r.header().plies; i++) ok = ce::play(r.move(i));
-        if (ok) {
-            const SaveHeader &h = r.header();
-            snap_.humanWhite = h.humanWhite;
-            snap_.level = h.level < LEVEL_COUNT ? h.level : LEVEL_COUNT - 1;
-            twoPlayer_ = h.twoPlayer;
-            coach_ = h.coach && !twoPlayer_;
-            adaptive_ = h.adaptive && !twoPlayer_;
-            memcpy(name1_, h.name1, NAME_LEN);
-            memcpy(name2_, h.name2, NAME_LEN);
-            resigned_ = 0;
-            ad_.adj = h.adj < -Adaptive::MAX_ADJ ? -Adaptive::MAX_ADJ : (h.adj > Adaptive::MAX_ADJ ? Adaptive::MAX_ADJ : h.adj);
-            ad_.cooldown = 0;
-            endDelta_ = 0;
-            snap_.game++;
-            awaiting_ = false;
-            fromFen_ = false;
-            event_ = 0;
-        } else {
-            ce::newGame();
-            for (const ce::Move &m : old) ce::play(m);
-        }
+        for (const ce::Move &m : old) ce::play(m);
     }
+    return ok;
+}
+
+bool GameCore::loadSlot(int slot) {
+    int n = (store_ && slot >= 0 && slot < SAVE_SLOTS) ? store_->read(slot, save_buf, SAVE_MAX_BYTES) : -1;
+    bool ok = n > 0 && decodeGame(save_buf, n);
     op_ = ok ? 2 : -2;
     refresh();
     if (ok) ended_ = over();  // una partida terminada cargada no vuelve a ajustar el nivel
@@ -330,5 +342,53 @@ bool GameCore::deleteSlot(int slot) {
     if (ok) refreshSlots();
     op_ = ok ? 3 : -3;
     refresh();
+    return ok;
+}
+
+// ── Guardado automático ─────────────────────────────────────────────────
+// Registro = partida (mismo formato que los huecos) + reloj.
+static uint32_t auto_sig(const uint8_t *buf, size_t n) { return (uint32_t)n << 16 | buf[n - 2] | buf[n - 1] << 8; }
+
+void GameCore::readAuto() {
+    int n = store_ ? store_->read(AUTO_SLOT, save_buf, sizeof save_buf) : -1;
+    snap_.resume = n > (int)CLOCK_BYTES ? slot_info(save_buf, n - CLOCK_BYTES) : SlotInfo();
+    autoSig_ = snap_.resume.used ? auto_sig(save_buf, n - CLOCK_BYTES) : 0;
+}
+
+bool GameCore::eraseAuto() {
+    if (!autoSig_ || !store_->erase(AUTO_SLOT)) return false;
+    autoSig_ = 0;
+    return true;
+}
+
+bool GameCore::autosave(const ClockState &clock) {
+    if (!store_ || fromFen_) return false;
+    if (over()) return eraseAuto();
+    if (!humanToMove()) return false;                    // con la CPU por contestar vale el turno anterior
+    if (!canUndo()) return autoMine_ && eraseAuto();     // se deshizo todo: no queda nada que recuperar
+    size_t n = encodeGame(save_buf);
+    if (!n) return false;
+    uint32_t sig = auto_sig(save_buf, n);
+    if (sig == autoSig_) { autoMine_ = true; return false; }                  // ya está guardada tal cual: no se gasta flash
+    clock_encode(twoPlayer_ ? clock : ClockState(), save_buf + n);
+    if (!store_->write(AUTO_SLOT, save_buf, n + CLOCK_BYTES)) return false;
+    autoSig_ = sig;
+    autoMine_ = true;
+    return true;
+}
+
+bool GameCore::resumeAuto() {
+    int n = store_ ? store_->read(AUTO_SLOT, save_buf, sizeof save_buf) : -1;
+    bool ok = n > (int)CLOCK_BYTES && decodeGame(save_buf, n - CLOCK_BYTES);
+    if (ok) {
+        snap_.clock = ClockState();
+        clock_decode(save_buf + n - CLOCK_BYTES, snap_.clock);   // si el reloj no es válido, se sigue sin él
+        autoMine_ = true;
+    } else {
+        eraseAuto();   // no se puede rejugar: que no se vuelva a ofrecer
+    }
+    op_ = ok ? 4 : -4;
+    refresh();
+    if (ok) ended_ = over();
     return ok;
 }

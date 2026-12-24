@@ -2,7 +2,7 @@
 
 ## 1. Elige a tu rival
 
-Al encender el aparato aparece la pantalla de **nueva partida**. Arriba puedes elegir entre **Contra la máquina** y **Dos jugadores**. Vamos con la máquina.
+Al encender el aparato aparece la pantalla de **nueva partida** (si dejaste una partida a medias, antes te pregunta si quieres [seguirla](06-guardar.md)). Arriba puedes elegir entre **Contra la máquina** y **Dos jugadores**. Vamos con la máquina.
 
 ![Pantalla de nueva partida con los seis animales y los botones de color, nombre, avisos y adaptable](img/newgame.png)
 

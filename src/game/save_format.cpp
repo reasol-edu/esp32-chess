@@ -4,6 +4,7 @@
 
 static const uint8_t MAGIC = 0xC5, VERSION = 2;          // v2: modo 2 jugadores y nombres
 static const uint8_t PMAGIC = 0xC6, PVERSION = 1;        // preferencias
+static const uint8_t CMAGIC = 0xC7;                      // reloj
 
 uint16_t save_crc16(const uint8_t *p, size_t n) {  // CRC-16/CCITT-FALSE
     uint16_t c = 0xFFFF;
@@ -109,5 +110,26 @@ bool prefs_decode(const uint8_t *b, size_t len, GamePrefs &o) {
     o.level = b[3] < LEVEL_COUNT_FOR_PREFS ? b[3] : LEVEL_COUNT_FOR_PREFS - 1;
     name_sanitize(o.name1, (const char *)b + 4);
     name_sanitize(o.name2, (const char *)b + 4 + NAME_LEN);
+    return true;
+}
+
+void clock_encode(const ClockState &c, uint8_t *b) {
+    b[0] = CMAGIC;
+    b[1] = c.minutes;
+    for (int i = 0; i < 8; i++) b[2 + i] = (uint8_t)((uint32_t)c.left[i / 4] >> (8 * (i % 4)));
+    uint16_t crc = save_crc16(b, CLOCK_BYTES - 2);
+    b[CLOCK_BYTES - 2] = crc & 0xFF;
+    b[CLOCK_BYTES - 1] = crc >> 8;
+}
+
+bool clock_decode(const uint8_t *b, ClockState &o) {
+    if (b[0] != CMAGIC || (b[CLOCK_BYTES - 2] | (b[CLOCK_BYTES - 1] << 8)) != save_crc16(b, CLOCK_BYTES - 2)) return false;
+    o.minutes = CLOCK_MINUTES[clock_index(b[1])];
+    for (int k = 0; k < 2; k++) {
+        uint32_t v = 0;
+        for (int i = 0; i < 4; i++) v |= (uint32_t)b[2 + 4 * k + i] << (8 * i);
+        int32_t full = o.minutes * 60000, left = (int32_t)v;
+        o.left[k] = left < 0 ? 0 : left > full ? full : left;
+    }
     return true;
 }

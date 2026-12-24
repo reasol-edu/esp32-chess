@@ -37,7 +37,7 @@ conexión a internet. Usa **LVGL 9.6** con la unidad de dibujo **PPA** del ESP32
 - **Ayudas:** puntos en las casillas legales, *Pista*, *Deshacer* ilimitado, aviso de pieza en peligro y modo adaptable.
 - **Dos jugadores** cara a cara (con la parte de las negras girada) o pasándose el aparato, con **reloj** opcional.
 - **Nombres** opcionales con teclado en pantalla (con ñ y tildes), que solo se guardan en el propio aparato.
-- **Guardar y cargar** partidas en 3 huecos.
+- **Guardar y cargar** partidas en 3 huecos, y **guardado automático**: al volver a encender se puede seguir la partida a medias.
 - Muy visual: tablero de madera, piezas animadas, mascota que reacciona y confeti al ganar.
 
 ## Documentación
@@ -68,7 +68,7 @@ PlatformIO no suele estar en el `PATH`: `~/.platformio/penv/bin/pio`.
 pio run -e jc1060p470                         # compila (con PPA)
 ESPTOOL=<venv>/bin/esptool tools/flash.sh     # graba la placa (hace falta esptool 5.3.dev3)
 pio run -e jc1060p470_v1                      # placa original (chip ES y panel antiguo); sin probar
-pio test -e native                            # 64 tests del motor y de la lógica de partida, en el PC
+pio test -e native                            # 70 tests del motor y de la lógica de partida, en el PC
 tools/sim/shot.sh mid                         # captura de la interfaz sin placa
 ```
 
@@ -83,7 +83,7 @@ están en el [anexo técnico](docs/manual/08-montaje.md).
 ## Estado
 
 Probado en la placa JC1060P470 (ESP32-P4 rev v3.2, panel V2): arranca, el PPA funciona (24 sprites con SRM en ~19 ms) y el táctil
-responde. Los niveles se han ajustado con medidas reales. Pendiente: comparar rendimiento con y sin PPA, sonido y guardado automático.
+responde. Los niveles se han ajustado con medidas reales. Pendiente: comparar rendimiento con y sin PPA y sonido.
 Ver el [registro de cambios](CHANGELOG.md).
 
 ## Licencia y créditos

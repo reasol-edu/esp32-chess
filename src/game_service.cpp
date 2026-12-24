@@ -23,6 +23,22 @@ void GameService::post_save(int s) { Cmd c{}; c.type = SAVE; c.slot = s; post(c)
 void GameService::post_load(int s) { Cmd c{}; c.type = LOAD; c.slot = s; post(c); }
 void GameService::post_delete(int s) { Cmd c{}; c.type = DELETE_; c.slot = s; post(c); }
 
+void GameService::post_resume() { Cmd c{}; c.type = RESUME; post(c); }
+
+void GameService::set_clock(const ClockState &c) {
+    xSemaphoreTake(mu_, portMAX_DELAY);
+    clock_ = c;
+    xSemaphoreGive(mu_);
+}
+
+void GameService::autosave() {
+    xSemaphoreTake(mu_, portMAX_DELAY);
+    ClockState c = clock_;
+    xSemaphoreGive(mu_);
+    uint32_t t0 = millis();
+    if (core_.autosave(c)) Serial.printf("[chess] guardado automático: %lu ms\n", (unsigned long)(millis() - t0));
+}
+
 void GameService::publish() {
     xSemaphoreTake(mu_, portMAX_DELAY);
     // Si la UI aún no ha visto el anterior, sus avisos de un solo uso no se pueden perder al sobrescribirlo
@@ -64,9 +80,18 @@ void GameService::thinkIfNeeded() {
 }
 
 void GameService::run() {
+    // Escribir en la flash detiene los dos núcleos un momento: se espera a que la partida lleve un rato quieta, con la
+    // animación de la última jugada (280 ms) ya terminada.
+    const TickType_t QUIET = pdMS_TO_TICKS(800);
+    bool unsaved = false;
     Cmd c;
     for (;;) {
-        if (xQueueReceive(q_, &c, portMAX_DELAY) != pdTRUE) continue;
+        if (xQueueReceive(q_, &c, unsaved ? QUIET : portMAX_DELAY) != pdTRUE) {
+            if (unsaved) autosave();
+            unsaved = false;
+            continue;
+        }
+        unsaved = true;
         switch (c.type) {
             case NEW: core_.newGame(c.opts); break;
             case MOVE: core_.humanMove(c.move); break;
@@ -79,6 +104,7 @@ void GameService::run() {
             case RESIGN: core_.resign(c.white); break;
             case SAVE: core_.saveSlot(c.slot); break;
             case LOAD: core_.loadSlot(c.slot); break;
+            case RESUME: core_.resumeAuto(); break;
             case DELETE_: core_.deleteSlot(c.slot); break;
         }
         publish();

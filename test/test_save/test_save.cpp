@@ -197,6 +197,110 @@ void test_fen_positions_cannot_be_saved() {
     TEST_ASSERT_FALSE(g.saveSlot(0));
 }
 
+// ── Guardado automático ──
+static ClockState clk(uint8_t min, int32_t w, int32_t b) { ClockState c; c.minutes = min; c.left[0] = w; c.left[1] = b; return c; }
+
+void test_autosave_survives_restart() {
+    MemSaveStore st; int plies; int8_t board[64];
+    {
+        GameCore g; g.setStore(&st); g.seed(11);
+        TEST_ASSERT_FALSE(g.snap().resume.used);
+        g.newGame(true, 2, false, false);
+        TEST_ASSERT_FALSE(g.autosave(ClockState()));      // sin jugadas no hay nada que guardar
+        play_some(g, 3);
+        TEST_ASSERT_TRUE(g.autosave(ClockState()));
+        plies = g.snap().plies; memcpy(board, g.snap().board, 64);
+        for (int i = 0; i < SAVE_SLOTS; i++) TEST_ASSERT_TRUE(st.d[i].empty());   // los huecos manuales no se tocan
+    }
+    GameCore g; g.setStore(&st); g.newGameFromPrefs();
+    TEST_ASSERT_TRUE(g.snap().resume.used);
+    TEST_ASSERT_EQUAL(plies, g.snap().resume.plies);
+    TEST_ASSERT_FALSE(g.autosave(ClockState()));          // la partida vacía del arranque no la pisa
+    TEST_ASSERT_TRUE(g.resumeAuto());
+    TEST_ASSERT_EQUAL(4, g.snap().lastOp);
+    TEST_ASSERT_EQUAL(plies, g.snap().plies);
+    TEST_ASSERT_EQUAL_MEMORY(board, g.snap().board, 64);
+    TEST_ASSERT_TRUE(g.humanToMove());
+    TEST_ASSERT_TRUE(g.undo());
+}
+
+void test_autosave_writes_once_per_turn() {
+    MemSaveStore st; GameCore g; g.setStore(&st); g.seed(4);
+    g.newGame(true, 0, false, false);
+    int base = st.writes;
+    TEST_ASSERT_TRUE(g.humanMove(sq("e2", "e4")));
+    TEST_ASSERT_FALSE(g.autosave(ClockState()));          // la CPU aún no ha contestado
+    TEST_ASSERT_TRUE(g.cpuMove());
+    TEST_ASSERT_TRUE(g.autosave(ClockState()));
+    TEST_ASSERT_FALSE(g.autosave(ClockState()));          // sin cambios no se escribe
+    g.hint();
+    TEST_ASSERT_FALSE(g.autosave(ClockState()));
+    TEST_ASSERT_EQUAL(base + 1, st.writes);
+}
+
+void test_autosave_keeps_clock() {
+    MemSaveStore st;
+    NewGameOpts o; o.twoPlayer = true; o.clockMin = 5;
+    { GameCore g; g.setStore(&st); g.newGame(o); g.humanMove(sq("e2", "e4")); TEST_ASSERT_TRUE(g.autosave(clk(5, 123456, 299000))); }
+    { GameCore g; g.setStore(&st); TEST_ASSERT_TRUE(g.resumeAuto());
+      TEST_ASSERT_TRUE(g.snap().twoPlayer); TEST_ASSERT_FALSE(g.snap().whiteToMove);
+      TEST_ASSERT_EQUAL(5, g.snap().clock.minutes);
+      TEST_ASSERT_EQUAL(123456, g.snap().clock.left[0]);
+      TEST_ASSERT_EQUAL(299000, g.snap().clock.left[1]); }
+    st.d[AUTO_SLOT][st.d[AUTO_SLOT].size() - 5] ^= 1;     // reloj dañado: la partida se recupera sin él
+    GameCore g; g.setStore(&st); TEST_ASSERT_TRUE(g.resumeAuto());
+    TEST_ASSERT_EQUAL(0, g.snap().clock.minutes);
+}
+
+void test_autosave_erased_at_game_end() {
+    MemSaveStore st; GameCore g; g.setStore(&st);
+    NewGameOpts o; o.twoPlayer = true;
+    g.newGame(o);
+    const char *mv[][2] = {{"f2", "f3"}, {"e7", "e5"}, {"g2", "g4"}};
+    for (auto &m : mv) { TEST_ASSERT_TRUE(g.humanMove(sq(m[0], m[1]))); TEST_ASSERT_TRUE(g.autosave(ClockState())); }
+    TEST_ASSERT_TRUE(g.humanMove(sq("d8", "h4")));        // mate del loco
+    TEST_ASSERT_TRUE(g.over());
+    TEST_ASSERT_TRUE(g.autosave(ClockState()));
+    TEST_ASSERT_TRUE(st.d[AUTO_SLOT].empty());
+    TEST_ASSERT_TRUE(g.undo());                           // si se deshace el mate, vuelve a guardarse
+    TEST_ASSERT_TRUE(g.autosave(ClockState()));
+    TEST_ASSERT_FALSE(st.d[AUTO_SLOT].empty());
+    g.resign(true);
+    TEST_ASSERT_TRUE(g.autosave(ClockState()));
+    TEST_ASSERT_TRUE(st.d[AUTO_SLOT].empty());
+}
+
+void test_autosave_kept_until_new_game_is_played() {
+    MemSaveStore st; GameCore g; g.setStore(&st);
+    NewGameOpts o; o.twoPlayer = true;
+    g.newGame(o); g.humanMove(sq("e2", "e4")); g.autosave(ClockState());
+    std::vector<uint8_t> old = st.d[AUTO_SLOT];
+    g.newGame(o);
+    TEST_ASSERT_FALSE(g.autosave(ClockState()));
+    TEST_ASSERT_TRUE(st.d[AUTO_SLOT] == old);
+    g.humanMove(sq("d2", "d4"));
+    TEST_ASSERT_TRUE(g.autosave(ClockState()));
+    TEST_ASSERT_FALSE(st.d[AUTO_SLOT] == old);
+    TEST_ASSERT_TRUE(g.undo());                           // deshacerlo todo sí la borra
+    TEST_ASSERT_TRUE(g.autosave(ClockState()));
+    TEST_ASSERT_TRUE(st.d[AUTO_SLOT].empty());
+}
+
+void test_autosave_damaged_is_not_offered() {
+    MemSaveStore st;
+    { GameCore g; g.setStore(&st); g.seed(5); g.newGame(true, 0, false, false); play_some(g, 2); g.autosave(ClockState()); }
+    std::vector<uint8_t> good = st.d[AUTO_SLOT];
+    st.d[AUTO_SLOT][SAVE_HEADER_BYTES] ^= 0x7F;
+    { GameCore g; g.setStore(&st); g.newGameFromPrefs(); TEST_ASSERT_FALSE(g.snap().resume.used); TEST_ASSERT_FALSE(g.resumeAuto()); TEST_ASSERT_EQUAL(-4, g.snap().lastOp); TEST_ASSERT_EQUAL(0, g.snap().plies); }
+    st.d[AUTO_SLOT] = good;
+    st.failWrites = true;                                 // un fallo al escribir conserva lo anterior y se reintenta
+    GameCore g; g.setStore(&st); g.seed(5); TEST_ASSERT_TRUE(g.resumeAuto()); play_some(g, 1);
+    TEST_ASSERT_FALSE(g.autosave(ClockState()));
+    TEST_ASSERT_TRUE(st.d[AUTO_SLOT] == good);
+    st.failWrites = false;
+    TEST_ASSERT_TRUE(g.autosave(ClockState()));
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_format_roundtrip);
@@ -210,5 +314,11 @@ int main() {
     RUN_TEST(test_save_failures);
     RUN_TEST(test_long_game_fits);
     RUN_TEST(test_fen_positions_cannot_be_saved);
+    RUN_TEST(test_autosave_survives_restart);
+    RUN_TEST(test_autosave_writes_once_per_turn);
+    RUN_TEST(test_autosave_keeps_clock);
+    RUN_TEST(test_autosave_erased_at_game_end);
+    RUN_TEST(test_autosave_kept_until_new_game_is_played);
+    RUN_TEST(test_autosave_damaged_is_not_offered);
     return UNITY_END();
 }

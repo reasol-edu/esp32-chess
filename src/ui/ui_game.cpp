@@ -46,7 +46,9 @@ static Avatar avatar;
 static int avatar_level = -1;
 static lv_obj_t *tray_cont;
 static lv_obj_t *btn_undo, *btn_hint, *btn_new, *btn_slots;
-static lv_obj_t *dlg_new, *dlg_promo, *dlg_slots, *banner;
+static lv_obj_t *dlg_new, *dlg_promo, *dlg_slots, *dlg_resume, *banner;
+static lv_obj_t *res_av, *res_name, *res_detail;
+static bool resume_offer;                   // hay una partida interrumpida que ofrecer (solo al arrancar)
 static lv_obj_t *slot_name[SAVE_SLOTS], *slot_detail[SAVE_SLOTS], *slot_av[SAVE_SLOTS], *slot_btn[SAVE_SLOTS][3], *slot_toast;
 enum { K_SAVE, K_LOAD, K_DEL };
 static int armed_slot = -1, armed_kind = -1;
@@ -326,7 +328,7 @@ static const char *pname(int i) {
 }
 static bool dialogs_closed() {
     return lv_obj_has_flag(dlg_new, LV_OBJ_FLAG_HIDDEN) && lv_obj_has_flag(dlg_promo, LV_OBJ_FLAG_HIDDEN) &&
-           lv_obj_has_flag(dlg_slots, LV_OBJ_FLAG_HIDDEN) && lv_obj_has_flag(dlg_name, LV_OBJ_FLAG_HIDDEN);
+           lv_obj_has_flag(dlg_slots, LV_OBJ_FLAG_HIDDEN) && lv_obj_has_flag(dlg_resume, LV_OBJ_FLAG_HIDDEN) && lv_obj_has_flag(dlg_name, LV_OBJ_FLAG_HIDDEN);
 }
 // Girando detrás de un diálogo obligaría a repintar la pantalla entera (unos 130 ms en la placa) sin parar
 static void show_spinner() {
@@ -386,6 +388,13 @@ static void set_clock_game(int minutes) {
 }
 
 static void clock_tick(lv_timer_t *) {
+    if (have_snap && !wait_new) {
+        ClockState c;
+        c.minutes = (uint8_t)clock_min;
+        c.left[0] = clock_left[0];
+        c.left[1] = clock_left[1];
+        host->set_clock(c);
+    }
     uint32_t now = lv_tick_get();
     int32_t dt = (int32_t)(now - clock_last);
     clock_last = now;
@@ -685,9 +694,9 @@ static void paint_dialog() {
     }
 }
 
-// "Volver" solo aparece si hay una partida que recuperar (la persona ya ha jugado algo)
+// "Volver" solo aparece si hay una partida que recuperar (la persona ya ha jugado algo, o se ofreció seguir la interrumpida)
 static void layout_back_button() {
-    bool on = have_snap && snap.canUndo;
+    bool on = have_snap && (snap.canUndo || resume_offer);
     if (on) lv_obj_remove_flag(back_btn, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(back_btn, LV_OBJ_FLAG_HIDDEN);
     int w = on ? 352 : 440;
     for (int i = 0; i < 2; i++) {
@@ -697,6 +706,7 @@ static void layout_back_button() {
 }
 static void on_back(lv_event_t *) {
     lv_obj_add_flag(dlg_new, LV_OBJ_FLAG_HIDDEN);
+    if (resume_offer) lv_obj_remove_flag(dlg_resume, LV_OBJ_FLAG_HIDDEN);
     update_buttons();
 }
 
@@ -717,6 +727,7 @@ static void start_game() {
     select_square(-1);
     have_snap = false;
     hint_wait = false;
+    resume_offer = false;
     wait_new = true;
     wait_game = snap.game;
     set_clock_game(dlg_two ? dlg_clock : 0);
@@ -1256,6 +1267,53 @@ static void build_slots_dialog() {
     lv_obj_add_flag(dlg_slots, LV_OBJ_FLAG_HIDDEN);
 }
 
+// ── Al encender: ¿seguir la partida que se quedó a medias? ────────────────
+static void on_resume(lv_event_t *) {
+    lv_obj_add_flag(dlg_resume, LV_OBJ_FLAG_HIDDEN);
+    resume_offer = false;
+    host->post_resume();
+}
+static void on_resume_other(lv_event_t *) {   // la interrumpida no se pierde hasta que se juegue en la nueva
+    lv_obj_add_flag(dlg_resume, LV_OBJ_FLAG_HIDDEN);
+    open_new_dialog();
+}
+
+static void build_resume_dialog() {
+    dlg_resume = mk(lv_layer_top(), 0, 0, 1024, 600, 0x0A0820, 0, 215);
+    lv_obj_add_flag(dlg_resume, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_t *p = mk(dlg_resume, 162, 90, 700, 420, 0x2D2A5A, 36);
+    lv_obj_set_style_border_width(p, 3, 0);
+    lv_obj_set_style_border_color(p, C(0x4A4780), 0);
+    lv_obj_t *t = label(p, "¿Seguir la partida?", &lv_font_montserrat_48, 0xFFFFFF, 0, 30);
+    lv_obj_set_width(t, 700);
+    lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_t *c = mk(p, 38, 120, 624, 130, 0x221F47, 26);
+    lv_obj_set_style_border_width(c, 2, 0);
+    lv_obj_set_style_border_color(c, C(0x4A4780), 0);
+    res_av = mk(c, 20, 21, 88, 88, 0x000000, 0, 0);
+    res_name = label(c, "", &lv_font_montserrat_32, 0xFFFFFF, 130, 24);
+    res_detail = label(c, "", &lv_font_montserrat_28, 0xB8B4DD, 130, 72);
+    for (lv_obj_t *l : {res_name, res_detail}) {
+        lv_obj_set_width(l, 480);
+        lv_label_set_long_mode(l, LV_LABEL_LONG_CLIP);
+    }
+    button(p, "Empezar otra", 0x4A4780, 38, 290, 300, 90, on_resume_other);
+    button(p, "¡Seguir!", 0x2FB67C, 362, 290, 300, 90, on_resume);
+    lv_obj_add_flag(dlg_resume, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void offer_resume() {
+    static bool asked;   // una vez por arranque
+    if (asked) return;
+    asked = true;
+    if (!snap.resume.used) return;
+    resume_offer = true;
+    describe_slot(snap.resume, res_av, res_name, res_detail);
+    lv_obj_add_flag(dlg_new, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_remove_flag(dlg_resume, LV_OBJ_FLAG_HIDDEN);
+    update_buttons();
+}
+
 static void build_promo_dialog() {
     dlg_promo = mk(lv_layer_top(), 0, 0, 1024, 600, 0x0A0820, 0, 215);
     lv_obj_add_flag(dlg_promo, LV_OBJ_FLAG_CLICKABLE);
@@ -1324,17 +1382,23 @@ static bool is_capture(const Snapshot &before, const Snapshot &after) {
 static void handle_op() {
     switch (snap.lastOp) {
         case 1: show_toast("¡Partida guardada!", 0x7CE0A0); break;
-        case 2:  // cargada: cerrar el diálogo y no repetir el confeti de una partida ya terminada
+        case 2:
+        case 4:  // cargada o reanudada: cerrar el diálogo y no repetir el confeti de una partida ya terminada
             disarm();
             lv_obj_add_flag(dlg_slots, LV_OBJ_FLAG_HIDDEN);
             banner_cb(nullptr);
             banner_shown = game_over();
             set_clock_game(snap.twoPlayer ? dlg_clock : 0);   // la partida cargada vuelve a empezar con el reloj lleno
+            if (snap.lastOp == 4) {                           // la reanudada, con el tiempo que quedaba
+                set_clock_game(snap.clock.minutes);
+                for (int i = 0; i < 2; i++) clock_left[i] = snap.clock.left[i];
+            }
             update_buttons();
             break;
         case 3: show_toast("Partida borrada", 0xFFD23F); break;
         case -1: show_toast("No se pudo guardar", 0xFF8F8F); break;
         case -2: show_toast("No se pudo cargar", 0xFF8F8F); break;
+        case -4: open_new_dialog(); break;   // la interrumpida no era válida: se empieza otra
         case -3: show_toast("No se pudo borrar", 0xFF8F8F); break;
         default: break;
     }
@@ -1356,7 +1420,7 @@ static void apply_snapshot() {
         memcpy(dlg_n2, snap.prefs.name2, NAME_LEN);
         paint_dialog();
     }
-    const bool loaded = snap.lastOp == 2;
+    const bool loaded = snap.lastOp == 2 || snap.lastOp == 4;
     if (loaded) game_face = dlg_face;
     // Se deshizo la última jugada tras acabarse el tiempo: un minuto para ese bando, y el reloj sigue
     if (!first && flag_fell >= 0 && prev.over && !snap.over) {
@@ -1408,6 +1472,7 @@ static void apply_snapshot() {
         if (banner_shown) banner_cb(nullptr);   // se deshizo el final: fuera el cartel
         banner_shown = false;
     }
+    offer_resume();
     prev = snap;
     prev.hasHint = false;
 }
@@ -1439,6 +1504,7 @@ void ui_game_create(lv_obj_t *screen, GameHost *h) {
     build_name_dialog();
     build_slots_dialog();
     build_promo_dialog();
+    build_resume_dialog();
     // Hasta el primer snapshot: Tortuga, blancas, un jugador
     memset(&snap, 0, sizeof snap);
     snap.level = dlg_level;
@@ -1447,6 +1513,7 @@ void ui_game_create(lv_obj_t *screen, GameHost *h) {
     apply_mode();
     build_avatar(dlg_level);
     open_new_dialog();
+    poll_cb(nullptr);   // ya: si hay partida interrumpida, que no asome antes el diálogo de nueva
     lv_timer_create(poll_cb, 33, nullptr);
     lv_timer_create(clock_tick, 200, nullptr);
 }
@@ -1500,4 +1567,6 @@ void ui_game_debug_tap(const char *w) {
     else if (!strncmp(w, "resign:", 7)) resign_action(atoi(w + 7));
     else if (!strcmp(w, "banner")) banner_cb(nullptr);
     else if (!strcmp(w, "back")) on_back(nullptr);
+    else if (!strcmp(w, "resume")) on_resume(nullptr);
+    else if (!strcmp(w, "other")) on_resume_other(nullptr);
 }

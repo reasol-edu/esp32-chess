@@ -45,6 +45,15 @@ struct GamePrefs {
 size_t prefs_encode(const GamePrefs &p, uint8_t *buf, size_t cap);   // longitud o 0
 bool prefs_decode(const uint8_t *buf, size_t len, GamePrefs &out);
 
+// Reloj de dos jugadores: el guardado automático lo añade detrás de la partida (los huecos no lo llevan).
+struct ClockState {
+    uint8_t minutes = 0;             // 0 = sin reloj
+    int32_t left[2] = {0, 0};        // ms restantes: 0 blancas, 1 negras
+};
+constexpr size_t CLOCK_BYTES = 12;
+void clock_encode(const ClockState &c, uint8_t *buf);          // escribe CLOCK_BYTES
+bool clock_decode(const uint8_t *buf, ClockState &out);
+
 uint16_t save_crc16(const uint8_t *p, size_t n);
 
 class SaveWriter {

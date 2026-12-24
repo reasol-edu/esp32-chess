@@ -20,17 +20,21 @@ public:
     void post_save(int slot) override;
     void post_load(int slot) override;
     void post_delete(int slot) override;
+    void post_resume() override;
+    void set_clock(const ClockState &c) override;
     void stop_search() override { core_.stopSearch(); }
     bool poll(Snapshot &out) override;
 
 private:
-    enum Type : uint8_t { NEW, MOVE, UNDO, HINT, CONFIRM, SAVE, LOAD, DELETE_, RESIGN };
+    enum Type : uint8_t { NEW, MOVE, UNDO, HINT, CONFIRM, SAVE, LOAD, DELETE_, RESIGN, RESUME };
     struct Cmd { Type type; bool white; ce::Move move; int slot; NewGameOpts opts; };
     static void taskEntry(void *self) { ((GameService *)self)->run(); }
     void run();
     void post(const Cmd &c);
     void publish();
     void thinkIfNeeded();
+    void autosave();
+    ClockState clock_;   // último reloj que ha comunicado la UI (protegido por mu_)
     GameCore core_;
     NvsSaveStore nvs_;
     Snapshot pub_;

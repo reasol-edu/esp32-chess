@@ -46,6 +46,9 @@ struct SimHost : GameHost {
     void post_save(int s) override { core.saveSlot(s); dirty = true; }
     void post_load(int s) override { if (core.loadSlot(s)) cpu_pending = core.cpuMayMove(); dirty = true; }
     void post_delete(int s) override { core.deleteSlot(s); dirty = true; }
+    void post_resume() override { core.resumeAuto(); dirty = true; }
+    ClockState clock;
+    void set_clock(const ClockState &c) override { clock = c; }
     void stop_search() override {}
     bool poll(Snapshot &out) override {
         if (dirty) { dirty = false; out = core.snap(); return true; }
@@ -57,6 +60,26 @@ static SimHost host;
 
 static void click(int x, int y) { tx = x; ty = y; run(120); tx = -1; ty = -1; run(120); }
 static int sq(const char *s) { return (8 - (s[1] - '0')) * 8 + (s[0] - 'a'); }
+// Deja una partida a medias en el almacén y «reinicia» el aparato
+static void interrupted(bool two) {
+    GameCore g;
+    g.setStore(&sim_store);
+    NewGameOpts o;
+    o.twoPlayer = two; o.level = 3; o.clockMin = two ? 5 : 0; o.coach = false;
+    strcpy(o.name1, "Ana"); if (two) strcpy(o.name2, "Luis");
+    g.newGame(o);
+    static const char *const mv[][2] = {{"e2", "e4"}, {"e7", "e5"}, {"g1", "f3"}};
+    for (int i = 0; i < 3; i++) {
+        if (!two && i == 1) { g.cpuMove(); continue; }
+        g.humanMove(ce::Move{(int8_t)sq(mv[i][0]), (int8_t)sq(mv[i][1]), 0});
+    }
+    if (!two) g.cpuMove();
+    ClockState c; c.minutes = o.clockMin; c.left[0] = 203000; c.left[1] = 95000;
+    g.autosave(c);
+    host.core.setStore(&sim_store);
+    host.core.newGameFromPrefs();
+    host.dirty = true;
+}
 static void tap(const char *s) { ui_game_debug_tap_square(sq(s)); run(100); }
 static void play(const char *a, const char *b) { tap(a); tap(b); run(1500); }
 
@@ -86,10 +109,15 @@ int main(int argc, char **argv) {
     lv_indev_set_read_cb(ind, touch_read);
     lv_obj_t *scr = lv_obj_create(nullptr);
     lv_screen_load(scr);
+    if (scene.rfind("resume", 0) == 0) interrupted(scene.find("two") != std::string::npos);
     ui_game_create(scr, &host);
     run(300);
 
-    if (scene == "newgame_two") {
+    if (scene == "resume" || scene == "resume_two") {          // pregunta al encender
+    } else if (scene == "resume_go" || scene == "resume_two_go") { click(674, 425); run(1500);
+    } else if (scene == "resume_other") { click(350, 425); run(300);
+    } else if (scene == "resume_back") { click(350, 425); run(300); click(884, 50); run(300);
+    } else if (scene == "newgame_two") {
         ui_game_debug_tap("mode:2"); ui_game_debug_tap("name:0:Ana"); ui_game_debug_tap("name:1:Luis");
     } else if (scene == "newgame_clock") {
         ui_game_debug_tap("mode:2"); ui_game_debug_tap("name:0:Ana"); ui_game_debug_tap("name:1:Luis"); ui_game_debug_tap("clock"); ui_game_debug_tap("clock");

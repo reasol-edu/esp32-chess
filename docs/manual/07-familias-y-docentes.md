@@ -57,7 +57,7 @@ Notas:
 
 - La interacción es **solo táctil** y con textos grandes; no hay sonido en esta versión.
 - Las piezas se distinguen por su forma y por el color (blancas y negras), no solo por el color del fondo.
-- No hay guardado automático: al apagar se pierde la partida no guardada.
+- La partida en curso se guarda sola tras cada turno. Si se apaga justo después de mover, puede faltar la última jugada.
 
 ## ¿Algo no va bien?
 

@@ -4,6 +4,7 @@
 #include <string.h>
 #include <string>
 #include <vector>
+#include "version.h"
 #include "ui_game.h"
 #include "ui_config.h"
 #include "ppa_fx.h"
@@ -134,10 +135,14 @@ struct SimConfig : ConfigHost {
     void upd_check() override { u.state = UpdState::CHECKING; u.error[0] = 0; updAt = g_now; }
     void upd_install(const char *tag) override { strcpy(u.target, tag); u.state = UpdState::DOWNLOADING; u.size = 1900000; updAt = g_now; }
     void upd_list() {
-        static const UpdRelease V[] = {{"v0.4.0-rc1", true, 1, false}, {"v0.3.0", false, 1, false}, {"v0.2.0", false, 0, false}, {"v0.1.9", false, -1, false}, {"v0.1.8", false, -1, true}};
+        // Números a partir de la versión de verdad, para que las capturas no envejezcan
+        int a = 0, b = 0; sscanf(APP_VERSION, "%d.%d", &a, &b);
+        char next[16], beta[16]; snprintf(next, sizeof next, "v%d.%d.0", a, b + 1); snprintf(beta, sizeof beta, "v%d.%d.0-rc1", a, b + 2);
+        UpdRelease V[] = {{"", true, 1, false}, {"", false, 1, false}, {"v" APP_VERSION, false, 0, false}, {"v0.3.0", false, -1, false}, {"v0.1.0", false, -1, true}};
+        strcpy(V[0].tag, beta); strcpy(V[1].tag, next);
         u.n = 5;
         memcpy(u.rel, V, sizeof V);
-        strcpy(u.newest, "v0.3.0");
+        strcpy(u.newest, next);
     }
     UpdStatus upd_status() override {
         uint32_t t = g_now - updAt;

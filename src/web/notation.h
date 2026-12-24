@@ -6,6 +6,11 @@
 
 constexpr int SAN_LEN = 12;   // "Cb1xd2+" y "exd8=D#" caben de sobra
 
+// "e2" en out, sin NUL; devuelve 2
+inline int square_name(int s, char *out) { out[0] = 'a' + (s & 7); out[1] = '8' - (s >> 3); return 2; }
+// "e2e4" o "e7e8q"; false si no tiene esa forma (que sea legal lo dice el motor)
+bool move_parse(const char *t, ce::Move &m);
+
 struct NotationBoard {
     int8_t sq[64];
     int8_t ep;                // casilla a la que se puede capturar al paso, o -1

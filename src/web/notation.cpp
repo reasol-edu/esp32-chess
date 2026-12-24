@@ -104,3 +104,14 @@ void NotationBoard::san(const ce::Move &m, char *o) const {
     if (b.in_check(b.white)) *o++ = b.any_move() ? '+' : '#';
     *o = 0;
 }
+
+bool move_parse(const char *t, ce::Move &m) {
+    size_t n = strlen(t);
+    if (n != 4 && n != 5) return false;
+    for (int i = 0; i < 4; i += 2) if (t[i] < 'a' || t[i] > 'h' || t[i + 1] < '1' || t[i + 1] > '8') return false;
+    if (n == 5 && !strchr("qrbn", t[4])) return false;
+    m.from = (int8_t)(('8' - t[1]) * 8 + t[0] - 'a');
+    m.to = (int8_t)(('8' - t[3]) * 8 + t[2] - 'a');
+    m.promo = n == 5 ? t[4] : 0;
+    return true;
+}

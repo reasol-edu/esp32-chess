@@ -700,7 +700,7 @@ static void paint_dialog() {
 static void layout_back_button() {
     bool on = have_snap && (snap.canUndo || resume_offer);
     if (on) lv_obj_remove_flag(back_btn, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(back_btn, LV_OBJ_FLAG_HIDDEN);
-    static const int W[2][3] = {{306, 276, 224}, {270, 226, 140}};   // caben también Volver y el botón de configuración
+    static const int W[2][3] = {{306, 276, 224}, {284, 222, 130}};   // caben también Volver y el botón de configuración
     for (int i = 0, x = 38; i < 3; i++) {
         lv_obj_set_width(mode_btn[i], W[on][i]);
         lv_obj_set_x(mode_btn[i], x);

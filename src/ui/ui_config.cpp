@@ -646,8 +646,8 @@ static void tick_live() {
     if (need) lv_obj_remove_flag(l_wifi, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(l_wifi, LV_OBJ_FLAG_HIDDEN);
     lv_obj_set_y(l_hint, on ? 336 : need ? 280 : 170);
     set_label(l_hint, on ? (s.webOn ? "Escanea el QR con un móvil que esté en el mismo WiFi, o escribe la dirección en su navegador."
-                                      : "Para jugar, elige «En red» al empezar una partida. Desde esta dirección se entra.")
-                         : need ? net_text(n, s) : "Para un móvil, una tableta o un ordenador del mismo WiFi.\n\n«Mirar»: seguir la partida.\n«Jugar»: que alguien juegue contra quien está aquí.");
+                                      : "Para jugar, empieza una partida En red. Tu rival entra por esta dirección.")
+                         : need ? net_text(n, s) : "Para un móvil, una tableta o un ordenador del mismo WiFi.\n\nMirar: seguir la partida.\nJugar: que alguien juegue contra quien está aquí.");
 }
 
 static void page_live() {

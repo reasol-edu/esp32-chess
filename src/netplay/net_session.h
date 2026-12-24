@@ -71,6 +71,9 @@ public:
     bool linked() const { return phase_ == NetPhase::PLAYING && guest_.up; }
     uint32_t down_since() const { return guest_.at; }         // desde cuándo falta (si !linked())
     NetSide undo_asker(const Snapshot &s) const;              // quién espera permiso para deshacer
+    NetSide undo_refused(const Snapshot &s) const;            // a quién le acaban de decir que no en esta posición
+    bool offer_white() const { return hostWhite_; }          // color del anfitrión en la partida que se está ofreciendo
+    bool fresh() const { return fresh_; }                     // quien entre empieza una nueva; si no, sigue la que hay
     bool wants_rematch(NetSide side, const Snapshot &s) const;
 
 private:

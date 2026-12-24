@@ -4,7 +4,7 @@
 #include <random>
 #include <string>
 #include <vector>
-#include "net_session.h"
+#include "net_game.h"
 using namespace ce;
 
 static std::mt19937 rng(5);
@@ -17,17 +17,13 @@ void tearDown() {}
 struct Table {
     GameCore g;
     NetSession n{rnd};
+    NewGameOpts offer;
+    Table() { strcpy(offer.name1, "Ana"); offer.clockMin = 5; }
     char key[NET_KEY_LEN] = "";
     bool apply(const NetStep &s) {
-        switch (s.act) {
-            case NetDo::START: case NetDo::REMATCH: { NewGameOpts o; o.net = true; o.match = s.match; o.humanWhite = s.white; g.newGame(o); return true; }
-            case NetDo::ATTACH: return g.attach(s.match);
-            case NetDo::MOVE: return g.remoteMove(s.move, s.ply);
-            case NetDo::RESIGN: return g.resign(s.white);
-            case NetDo::UNDO: return g.undoFor(s.white, s.ply);
-            default: return true;
-        }
+        return net_apply(g, s, offer, n.guest_name());
     }
+    NetView view() { return net_view(n, offer, g.snap()); }
     NetReply send(NetSide side, NetOrder o, const char *u = nullptr) { return send(side, make(o, u)); }
     NetCmd make(NetOrder o, const char *u = nullptr) { NetCmd c; c.order = o; c.match = g.snap().match; c.ply = g.snap().plies; if (u) c.move = mv(u); return c; }
     NetReply send(NetSide side, const NetCmd &c) {
@@ -219,10 +215,30 @@ void test_hostile_network() {
     TEST_ASSERT_GREATER_THAN(20, games); TEST_ASSERT_GREATER_THAN(1000, moves); TEST_ASSERT_GREATER_THAN(100, undos);
 }
 
+// Lo que enseñan la pantalla y el navegador en cada momento
+void test_view() {
+    Table t; TEST_ASSERT_TRUE(t.view().phase == NetPhase::OFF);
+    t.n.open(false); NetView v = t.view();
+    TEST_ASSERT_TRUE(v.phase == NetPhase::OPEN && v.fresh && !v.hostWhite && !v.asking && !v.linked); TEST_ASSERT_EQUAL(5, v.minutes); TEST_ASSERT_EQUAL_STRING("Ana", v.host);
+    t.n.join("Lucía", 1, 0, t.key); v = t.view(); TEST_ASSERT_TRUE(v.asking); TEST_ASSERT_EQUAL_STRING("Lucía", v.ask);
+    t.n.link(t.key, true, 0); t.apply(t.n.answer(true, 0)); v = t.view();
+    TEST_ASSERT_TRUE(v.phase == NetPhase::PLAYING && v.linked && !v.fresh && !v.hostWhite); TEST_ASSERT_EQUAL_STRING("Ana", v.host); TEST_ASSERT_EQUAL_STRING("Lucía", v.guest);
+    TEST_ASSERT_EQUAL_STRING("Lucía", t.g.snap().name1); TEST_ASSERT_EQUAL_STRING("Ana", t.g.snap().name2); TEST_ASSERT_EQUAL(5, t.g.clock().minutes);
+    t.guest("e2e4"); t.host("e7e5");
+    t.send(NetSide::GUEST, NetOrder::UNDO_ASK); TEST_ASSERT_TRUE(t.view().undoAsker == NetSide::GUEST);
+    t.send(NetSide::HOST, NetOrder::UNDO_NO); TEST_ASSERT_TRUE(t.view().undoAsker == NetSide::NONE && t.view().undoRefused == NetSide::GUEST);
+    t.guest("g1f3"); TEST_ASSERT_TRUE(t.view().undoRefused == NetSide::NONE);
+    t.send(NetSide::HOST, NetOrder::RESIGN); t.send(NetSide::GUEST, NetOrder::REMATCH); TEST_ASSERT_TRUE(t.view().rematch[1] && !t.view().rematch[0]);
+    t.send(NetSide::HOST, NetOrder::REMATCH); v = t.view();             // colores cambiados: ahora las blancas son del anfitrión
+    TEST_ASSERT_TRUE(v.hostWhite && !v.rematch[1]); TEST_ASSERT_EQUAL_STRING("Ana", t.g.snap().name1); TEST_ASSERT_EQUAL_STRING("Lucía", t.g.snap().name2);
+    REPLY(OK, t.send(NetSide::HOST, NetOrder::MOVE, "e2e4")); TEST_ASSERT_EQUAL(1, t.g.snap().plies);   // el anfitrión, también por la sesión
+    t.n.link(t.key, false, 9); v = t.view(); TEST_ASSERT_TRUE(v.phase == NetPhase::PLAYING && !v.linked); TEST_ASSERT_EQUAL_STRING("Lucía", v.guest);
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_join_needs_the_host); RUN_TEST(test_denied_cancelled_and_forgotten); RUN_TEST(test_moves);
     RUN_TEST(test_undo_needs_agreement); RUN_TEST(test_resign_and_rematch_swaps_colours); RUN_TEST(test_undo_after_mate_cancels_rematch);
-    RUN_TEST(test_cut_and_return); RUN_TEST(test_leave); RUN_TEST(test_reopen_saved_game); RUN_TEST(test_hostile_network);
+    RUN_TEST(test_cut_and_return); RUN_TEST(test_leave); RUN_TEST(test_reopen_saved_game); RUN_TEST(test_hostile_network); RUN_TEST(test_view);
     return UNITY_END();
 }

@@ -102,6 +102,7 @@ void NetSession::tick(uint32_t now) {
 
 // ── Órdenes ───────────────────────────────────────────────────────────────
 NetSide NetSession::undo_asker(const Snapshot &s) const { return at(undo_, s) ? undo_.side : NetSide::NONE; }
+NetSide NetSession::undo_refused(const Snapshot &s) const { return at(refused_, s) ? refused_.side : NetSide::NONE; }
 bool NetSession::wants_rematch(NetSide side, const Snapshot &s) const {
     return side != NetSide::NONE && s.over && s.match && rematch_ == s.match && wants_[side == NetSide::GUEST];
 }

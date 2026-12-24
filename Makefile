@@ -1,4 +1,4 @@
-.PHONY: docs docs-pdf docs-web docs-serve screenshots test web-dev
+.PHONY: docs docs-pdf docs-web docs-serve screenshots screenshots-web test web-dev
 
 # Versión y fecha de la última entrada de CHANGELOG.md («## [0.1.0] - 2026-11-10»).
 VERSION  := $(shell grep -m1 -E '^\#\# \[[0-9]' CHANGELOG.md | sed -E 's/^\#\# \[([^]]+)\].*/\1/')
@@ -41,6 +41,10 @@ docs-serve:
 screenshots:
 	@for s in start newgame newgame_two newgame_pass newgame_clock select mid capture check hint promo win danger adapt names_accents slots slots_confirm two_black two_pass two_flag two_promo resume cfg cfg_net_wifi cfg_net_live cfg_net_upd_list cfg_net_play_dlg cfg_net_play_wait cfg_net_play_join cfg_net_play_cut cfg_net_guest_list cfg_net_guest_play cfg_about; do \
 		tools/sim/shot.sh $$s "$(CURDIR)/docs/manual/img/$$s.png" >/dev/null || exit 1; done
+
+## Regenera las capturas de la página web (Node.js con puppeteer, y Chrome).
+screenshots-web:
+	node tools/web/shots.js
 
 test:
 	~/.platformio/penv/bin/pio test -e native

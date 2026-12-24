@@ -10,7 +10,7 @@ Toca **Pista** y el aparato te marca en **azul** la pieza que podrías mover y l
 
 ## Deshacer
 
-¿Te has equivocado? Toca **Deshacer** y se retira tu última jugada (y la del animal). Puedes deshacer **todas las veces que quieras**.
+¿Te has equivocado? Toca **Deshacer** y se retira tu última jugada (y la del animal). Puedes deshacer **todas las veces que quieras**, también después de un jaque mate, para probar otra jugada.
 
 ## ¡Cuidado! Pieza en peligro
 

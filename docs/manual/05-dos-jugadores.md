@@ -34,6 +34,7 @@ Si queréis una partida con prisa, toca **Reloj** y elige 3, 5, 10 o 15 minutos 
 - Empieza con la **primera jugada** de las blancas.
 - Los últimos **20 segundos** se ponen en rojo.
 - Si se acaba el tiempo, ese jugador **pierde** y aparece «Se acabó el tiempo de…».
+- Si **deshacéis** después de acabarse el tiempo, ese jugador recibe **un minuto** más.
 - Si se abre cualquier ventana (guardar, nueva partida…), el reloj se **para**.
 
 ![Un jugador se ha quedado sin tiempo](img/two_flag.png)

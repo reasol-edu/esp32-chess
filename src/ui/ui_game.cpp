@@ -59,6 +59,10 @@ static int dlg_level = 1;
 static bool dlg_white = true;
 static int promo_from = -1, promo_to = -1;
 static bool banner_shown;
+static bool hint_wait;                      // pista pedida y aún sin respuesta
+static bool wait_new;                       // partida nueva pedida: se ignoran los snapshots de la anterior (wait_game)
+static uint32_t wait_game;
+static bool spin_on;                        // la CPU piensa o se busca una pista
 
 // Modo dos jugadores
 static bool s_two;                          // modo que muestra la pantalla ahora mismo
@@ -81,6 +85,7 @@ static bool kb_upper = true;
 static void paint_dialog();
 static void refresh_dialog();
 static void update_buttons();
+static void drop_hint();
 static void set_btn_text(lv_obj_t *b, const char *txt);
 static void open_name_editor(int target);
 
@@ -157,6 +162,13 @@ static const lv_image_dsc_t *sprite(int8_t p) {
     return (s_rot && p < 0) ? piece_rot180(i) : &piece_sprites[i];
 }
 
+// Coloca una pieza cancelando el desplazamiento que tuviera a medias (si no, la animación la devolvería a su sitio)
+static void place(lv_obj_t *o, int x, int y) {
+    lv_anim_delete(o, anim_x);
+    lv_anim_delete(o, anim_y);
+    lv_obj_set_pos(o, x, y);
+}
+
 static lv_obj_t *new_piece(int s, int8_t p) {
     lv_obj_t *im = lv_image_create(board);
     lv_image_set_src(im, sprite(p));
@@ -178,19 +190,19 @@ static void unlift(int s) {
     if (s < 0 || !p_obj[s]) return;
     lv_image_set_src(p_obj[s], sprite(p_type[s]));
     lv_image_set_scale(p_obj[s], 256);
-    lv_obj_set_pos(p_obj[s], disp_x(s) + PIECE_OFF, disp_y(s) + PIECE_OFF);
+    place(p_obj[s], disp_x(s) + PIECE_OFF, disp_y(s) + PIECE_OFF);
 }
 
 static void lift(int s) {
     if (s < 0 || !p_obj[s]) return;
-    const lv_image_dsc_t *big = (s_two && p_type[s] < 0) ? nullptr : ppa_fx_lifted(piece_index(p_type[s]));  // el levantado del PPA no está girado
+    const lv_image_dsc_t *big = (s_rot && p_type[s] < 0) ? nullptr : ppa_fx_lifted(piece_index(p_type[s]));  // el levantado del PPA no está girado
     if (big) {  // sprite escalado por el PPA al arrancar
         lv_image_set_src(p_obj[s], big);
-        lv_obj_set_pos(p_obj[s], disp_x(s) + (SQ - big->header.w) / 2, disp_y(s) + (SQ - big->header.h) / 2 - 4);
+        place(p_obj[s], disp_x(s) + (SQ - big->header.w) / 2, disp_y(s) + (SQ - big->header.h) / 2 - 4);
     } else {    // respaldo: escala por software
         lv_image_set_pivot(p_obj[s], PIECE_PX / 2, PIECE_PX / 2);
         lv_image_set_scale(p_obj[s], 320);
-        lv_obj_set_pos(p_obj[s], disp_x(s) + PIECE_OFF, disp_y(s) + PIECE_OFF - 4);
+        place(p_obj[s], disp_x(s) + PIECE_OFF, disp_y(s) + PIECE_OFF - 4);
     }
     lv_obj_move_foreground(p_obj[s]);
 }
@@ -211,7 +223,7 @@ static void move_piece(int from, int to, int8_t shown, bool animate) {
         run_anim(o, anim_x, lv_obj_get_x(o), tx, 280, lv_anim_path_ease_out);
         run_anim(o, anim_y, lv_obj_get_y(o), ty, 280, lv_anim_path_ease_out);
     } else {
-        lv_obj_set_pos(o, tx, ty);
+        place(o, tx, ty);
     }
 }
 
@@ -238,7 +250,7 @@ static void sync_pieces(bool animate) {
 static void relayout() {
     for (int s = 0; s < 64; s++) {
         lv_obj_set_pos(sq_obj[s], disp_x(s), disp_y(s));
-        if (p_obj[s]) lv_obj_set_pos(p_obj[s], disp_x(s) + PIECE_OFF, disp_y(s) + PIECE_OFF);
+        if (p_obj[s]) place(p_obj[s], disp_x(s) + PIECE_OFF, disp_y(s) + PIECE_OFF);
     }
     for (int i = 0; i < 8; i++) {
         char t[2] = {(char)('a' + (flipped ? 7 - i : i)), 0};
@@ -315,6 +327,11 @@ static bool dialogs_closed() {
     return lv_obj_has_flag(dlg_new, LV_OBJ_FLAG_HIDDEN) && lv_obj_has_flag(dlg_promo, LV_OBJ_FLAG_HIDDEN) &&
            lv_obj_has_flag(dlg_slots, LV_OBJ_FLAG_HIDDEN) && lv_obj_has_flag(dlg_name, LV_OBJ_FLAG_HIDDEN);
 }
+// Girando detrás de un diálogo obligaría a repintar la pantalla entera (unos 130 ms en la placa) sin parar
+static void show_spinner() {
+    if (spin_on && dialogs_closed()) lv_obj_remove_flag(spinner, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(spinner, LV_OBJ_FLAG_HIDDEN);
+}
+static void set_spinner(bool on) { spin_on = on; show_spinner(); }
 static bool interactive() { return human_turn() && dialogs_closed(); }
 
 // ── Reloj de ajedrez (opcional) ───────────────────────────────────────────
@@ -338,10 +355,15 @@ static lv_obj_t *make_chip(lv_obj_t *parent, int x, int y, int w, int h, lv_obj_
     return r;
 }
 
+// Cada cambio de estilo o texto repinta la pantalla entera (modo FULL), así que solo se toca lo que se ve distinto.
 static void update_clock_ui() {
+    static int shown[2] = {-1, -1};
     bool on = clock_min > 0 && s_two;
     bool running = have_snap && !snap.over && snap.plies > 0;
     for (int c = 0; c < 2; c++) {
+        int key = on ? ((clock_left[c] + 999) / 1000) * 4 + 2 + (running && (c == 0) == snap.whiteToMove) : 0;
+        if (key == shown[c]) continue;
+        shown[c] = key;
         if (on) lv_obj_remove_flag(chip_root[c], LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(chip_root[c], LV_OBJ_FLAG_HIDDEN);
         int sec = (clock_left[c] + 999) / 1000;
         char buf[16];
@@ -372,7 +394,6 @@ static void clock_tick(lv_timer_t *) {
     if (clock_left[side] <= 0) {  // se acabó el tiempo: pierde ese bando
         clock_left[side] = 0;
         flag_fell = side;
-        host->stop_search();
         host->post_resign(side == 0);
     }
     update_clock_ui();
@@ -428,6 +449,7 @@ static void rebuild_tray() {
 }
 
 static const char *const S_THINK[] = {"Hmm... déjame pensar", "Veamos qué hago...", "Estoy pensando..."};
+static const char *const S_HINT[] = {"¡Mira lo azul!", "¿Y esta jugada?", "Yo haría esto"};
 static const char *const S_TURN[] = {"¡Te toca!", "¡Tu turno!", "¿Qué jugarás?"};
 static const char *const S_CAPTURE_ME[] = {"¡Ñam! Me la comí", "¡Gracias por la pieza!"};
 static const char *const S_CAPTURE_YOU[] = {"¡Ay, mi pieza!", "¡Buena captura!"};
@@ -439,7 +461,7 @@ static void update_status(bool cap_by_cpu, bool cap_by_human) {
     char buf[64];
     bool human_on_move = snap.whiteToMove == snap.humanWhite;
     if (game_over()) {
-        lv_obj_add_flag(spinner, LV_OBJ_FLAG_HIDDEN);
+        set_spinner(false);
         lv_obj_set_x(status_lbl, 24);
         switch (snap.status) {
             case ce::ST_MATE:
@@ -458,7 +480,7 @@ static void update_status(bool cap_by_cpu, bool cap_by_human) {
         static const char *const NAME[] = {"", "el peón", "el caballo", "el alfil", "la torre", "la dama", "el rey"};
         int pc = snap.board[snap.dangerSq];
         pc = pc < 0 ? -pc : pc;
-        lv_obj_add_flag(spinner, LV_OBJ_FLAG_HIDDEN);
+        set_spinner(false);
         lv_obj_set_x(status_lbl, 24);
         lv_label_set_text(status_lbl, "¡Pieza en peligro!");
         snprintf(buf, sizeof buf, "¡Ojo! Pueden comerte %s", NAME[pc > 6 ? 0 : pc]);
@@ -466,7 +488,7 @@ static void update_status(bool cap_by_cpu, bool cap_by_human) {
         return;
     }
     if (!human_on_move) {  // piensa la CPU
-        lv_obj_remove_flag(spinner, LV_OBJ_FLAG_HIDDEN);
+        set_spinner(true);
         lv_obj_set_x(status_lbl, 64);
         snprintf(buf, sizeof buf, "Piensa el %s...", lv.name);
         lv_label_set_text(status_lbl, buf);
@@ -474,7 +496,7 @@ static void update_status(bool cap_by_cpu, bool cap_by_human) {
         else if (cap_by_human) set_speech(pick(S_CAPTURE_YOU, 2), Mood::Surprised);
         else set_speech(pick(S_THINK, 3), Mood::Thinking);
     } else {
-        lv_obj_add_flag(spinner, LV_OBJ_FLAG_HIDDEN);
+        set_spinner(false);
         lv_obj_set_x(status_lbl, 24);
         if (snap.adaptEvent < 0) { lv_label_set_text(status_lbl, "Tu turno"); set_speech("¡Voy más despacio!", Mood::Happy); }
         else if (snap.adaptEvent > 0) { lv_label_set_text(status_lbl, "Tu turno"); set_speech("¡Ahora me esfuerzo más!", Mood::Normal); }
@@ -484,6 +506,19 @@ static void update_status(bool cap_by_cpu, bool cap_by_human) {
             set_speech(cap_by_cpu ? pick(S_CAPTURE_ME, 2) : pick(S_TURN, 3), cap_by_cpu ? Mood::Happy : Mood::Normal);
         }
     }
+}
+
+// Pista: aviso mientras se calcula (hasta 1,5 s) y al llegar
+static void show_hint_status() {
+    if (hint_wait) {
+        set_spinner(true);
+        lv_obj_set_x(status_lbl, 64);
+        lv_label_set_text(status_lbl, "Busco una pista...");
+        set_speech("A ver, a ver...", Mood::Thinking);
+        return;
+    }
+    update_status(false, false);
+    if (snap.hasHint) set_speech(pick(S_HINT, 3), Mood::Happy);
 }
 
 static void set_btn_text(lv_obj_t *b, const char *txt) { lv_label_set_text(lv_obj_get_child(b, 0), txt); }
@@ -497,8 +532,9 @@ static void set_enabled(lv_obj_t *b, bool on) { if (on) lv_obj_remove_state(b, L
 
 static void update_buttons() {
     bool dlg_closed = dialogs_closed();
+    show_spinner();
     if (s_two) {  // dos jugadores: deshacer (cualquiera) y rendirse (cada uno)
-        set_enabled(mid_undo, dlg_closed && snap.plies > 0);
+        set_enabled(mid_undo, dlg_closed && snap.canUndo);
         for (int i = 0; i < 2; i++) set_enabled(side[i].resign, dlg_closed && !snap.over && snap.plies > 0);
         return;
     }
@@ -513,8 +549,8 @@ static void update_buttons() {
     set_btn_text(btn_hint, "Pista");
     lv_obj_add_flag(warn_card, LV_OBJ_FLAG_HIDDEN);
     bool can = human_turn() && dlg_closed;
-    set_enabled(btn_undo, can && snap.plies > 0);
-    set_enabled(btn_hint, can);
+    set_enabled(btn_undo, dlg_closed && (can || game_over()) && snap.canUndo);   // también tras el mate: se aprende probando otra
+    set_enabled(btn_hint, can && !hint_wait);
 }
 
 // ── Confeti y banner de fin ───────────────────────────────────────────────
@@ -573,6 +609,14 @@ static void send_move(int from, int to, char promo) {
     ce::Move m{(int8_t)from, (int8_t)to, promo};
     select_square(-1);
     host->post_human_move(m);
+    drop_hint();
+}
+
+// Al jugar o deshacer sin esperar a la pista, se corta su búsqueda para que no retrase la jugada
+static void drop_hint() {
+    if (!hint_wait) return;
+    hint_wait = false;
+    host->stop_search();
 }
 
 static void on_square(lv_event_t *e) {
@@ -655,6 +699,9 @@ static void start_game() {
     banner_shown = false;
     select_square(-1);
     have_snap = false;
+    hint_wait = false;
+    wait_new = true;
+    wait_game = snap.game;
     set_clock_game(dlg_two ? dlg_clock : 0);
     game_face = dlg_face;
     NewGameOpts o;
@@ -668,13 +715,24 @@ static void start_game() {
     name_sanitize(o.name1, dlg_n1);
     name_sanitize(o.name2, dlg_n2);
     host->post_new(o);
+    host->stop_search();
 }
 
-static void on_new(lv_event_t *) { host->stop_search(); open_new_dialog(); }
-static void on_undo(lv_event_t *) { if (human_turn() || snap.awaiting || (snap.twoPlayer && snap.plies > 0)) { select_square(-1); host->post_undo(); } }
+static void on_new(lv_event_t *) { open_new_dialog(); }   // sin cortar a la CPU: se puede volver a la partida
+static void on_undo(lv_event_t *) {
+    if (!snap.canUndo || !(human_turn() || snap.awaiting || game_over())) return;
+    select_square(-1);
+    host->post_undo();
+    drop_hint();
+}
 static void on_hint(lv_event_t *) {
     if (snap.awaiting) host->post_confirm();
-    else if (human_turn()) host->post_hint();
+    else if (human_turn() && !hint_wait) {   // una sola petición a la vez: cada una cuesta hasta 1,5 s
+        hint_wait = true;
+        host->post_hint();
+        show_hint_status();
+        update_buttons();
+    }
 }
 static void on_play(lv_event_t *) { start_game(); }
 static void on_clock(lv_event_t *) {  // rota: sin reloj → 3 → 5 → 10 → 15 minutos
@@ -1048,34 +1106,40 @@ static bool needs_confirm(int kind, int slot) {
     return snap.plies > 0 && !game_over();                               // cargar sustituye la partida en curso
 }
 
+// Mascota (o los dos reyes), nombres y jugadas de una partida guardada
+static void describe_slot(const SlotInfo &s, lv_obj_t *av, lv_obj_t *name, lv_obj_t *detail) {
+    char nm[64], b[48];
+    lv_obj_clean(av);
+    if (s.twoPlayer) {
+        for (int k = 0; k < 2; k++) {
+            lv_obj_t *king = lv_image_create(av);
+            lv_image_set_src(king, &piece_sprites[k == 0 ? 5 : 11]);
+            lv_image_set_pivot(king, 0, 0);
+            lv_image_set_scale(king, 200);
+            lv_obj_set_pos(king, k * 38, 16 + k * 12);
+            lv_obj_remove_flag(king, LV_OBJ_FLAG_CLICKABLE);
+        }
+        snprintf(nm, sizeof nm, "%s vs %s", s.name1[0] ? s.name1 : "Blancas", s.name2[0] ? s.name2 : "Negras");
+        snprintf(b, sizeof b, "%d jugadas", s.plies);
+    } else {
+        Avatar a = avatar_create(av, s.level, 84);
+        lv_obj_remove_flag(a.root, LV_OBJ_FLAG_CLICKABLE);
+        if (s.name1[0]) snprintf(nm, sizeof nm, "%s vs %s", s.name1, level_info(s.level).name);
+        else snprintf(nm, sizeof nm, "%s", level_info(s.level).name);
+        snprintf(b, sizeof b, "%d jugadas, %s", s.plies, s.humanWhite ? "Blancas" : "Negras");
+    }
+    lv_label_set_text(name, nm);
+    lv_label_set_text(detail, b);
+}
+
 static void refresh_slots() {
     static const char *const TXT[3] = {"Guardar", "Cargar", "Borrar"};
     for (int i = 0; i < SAVE_SLOTS; i++) {
         const SlotInfo &s = snap.slots[i];
-        lv_obj_clean(slot_av[i]);
         if (s.used) {
-            char nm[64], b[48];
-            if (s.twoPlayer) {  // dos reyes en vez de mascota, y los dos nombres
-                for (int k = 0; k < 2; k++) {
-                    lv_obj_t *king = lv_image_create(slot_av[i]);
-                    lv_image_set_src(king, &piece_sprites[k == 0 ? 5 : 11]);
-                    lv_image_set_pivot(king, 0, 0);
-                    lv_image_set_scale(king, 200);
-                    lv_obj_set_pos(king, k * 38, 16 + k * 12);
-                    lv_obj_remove_flag(king, LV_OBJ_FLAG_CLICKABLE);
-                }
-                snprintf(nm, sizeof nm, "%s vs %s", s.name1[0] ? s.name1 : "Blancas", s.name2[0] ? s.name2 : "Negras");
-                snprintf(b, sizeof b, "%d jugadas", s.plies);
-            } else {
-                Avatar a = avatar_create(slot_av[i], s.level, 84);
-                lv_obj_remove_flag(a.root, LV_OBJ_FLAG_CLICKABLE);
-                if (s.name1[0]) snprintf(nm, sizeof nm, "%s vs %s", s.name1, level_info(s.level).name);
-                else snprintf(nm, sizeof nm, "%s", level_info(s.level).name);
-                snprintf(b, sizeof b, "%d jugadas, %s", s.plies, s.humanWhite ? "Blancas" : "Negras");
-            }
-            lv_label_set_text(slot_name[i], nm);
-            lv_label_set_text(slot_detail[i], b);
+            describe_slot(s, slot_av[i], slot_name[i], slot_detail[i]);
         } else {
+            lv_obj_clean(slot_av[i]);
             char b[24];
             snprintf(b, sizeof b, "Hueco %d", i + 1);
             lv_label_set_text(slot_name[i], b);
@@ -1087,7 +1151,7 @@ static void refresh_slots() {
             static const uint32_t COL[3] = {0x2FB67C, 0x3F8CE6, 0xD9534F};
             lv_obj_set_style_bg_color(slot_btn[i][k], C(armed ? 0xE8641B : COL[k]), 0);
             lv_obj_set_style_bg_grad_color(slot_btn[i][k], lv_color_darken(C(armed ? 0xE8641B : COL[k]), 35), 0);
-            bool enabled = k == K_SAVE ? snap.plies > 0 : s.used;
+            bool enabled = k == K_SAVE ? snap.plies > 0 && !snap.resigned : s.used;   // una partida con rendición no se puede guardar
             if (enabled) lv_obj_remove_state(slot_btn[i][k], LV_STATE_DISABLED); else lv_obj_add_state(slot_btn[i][k], LV_STATE_DISABLED);
         }
     }
@@ -1121,8 +1185,9 @@ static void slot_action(int kind, int slot) {
     }
     disarm();
     if (kind == K_SAVE) host->post_save(slot);
-    else if (kind == K_LOAD) { game_face = dlg_face; host->post_load(slot); }
+    else if (kind == K_LOAD) host->post_load(slot);
     else host->post_delete(slot);
+    host->stop_search();   // que la orden no espere a que la CPU acabe de pensar
     refresh_slots();
 }
 
@@ -1132,7 +1197,6 @@ static void on_slot_btn(lv_event_t *e) {
 }
 
 static void on_slots_open(lv_event_t *) {
-    host->stop_search();
     disarm();
     refresh_slots();
     lv_label_set_text(slot_toast, "");
@@ -1240,7 +1304,7 @@ static void handle_op() {
         case 2:  // cargada: cerrar el diálogo y no repetir el confeti de una partida ya terminada
             disarm();
             lv_obj_add_flag(dlg_slots, LV_OBJ_FLAG_HIDDEN);
-            lv_obj_add_flag(banner, LV_OBJ_FLAG_HIDDEN);
+            banner_cb(nullptr);
             banner_shown = game_over();
             set_clock_game(snap.twoPlayer ? dlg_clock : 0);   // la partida cargada vuelve a empezar con el reloj lleno
             update_buttons();
@@ -1255,6 +1319,7 @@ static void handle_op() {
 
 static void apply_snapshot() {
     bool first = !have_snap;
+    have_snap = true;   // ya: human_turn() y game_over() lo miran (si no, Pista salía desactivada en la primera jugada)
     if (first) {  // recordar la última elección del diálogo (modo, nivel, color, avisos y nombres)
         dlg_level = snap.prefs.level;
         dlg_white = snap.prefs.humanWhite;
@@ -1268,6 +1333,13 @@ static void apply_snapshot() {
         memcpy(dlg_n2, snap.prefs.name2, NAME_LEN);
         paint_dialog();
     }
+    const bool loaded = snap.lastOp == 2;
+    if (loaded) game_face = dlg_face;
+    // Se deshizo la última jugada tras acabarse el tiempo: un minuto para ese bando, y el reloj sigue
+    if (!first && flag_fell >= 0 && prev.over && !snap.over) {
+        clock_left[flag_fell] = 60000;
+        flag_fell = -1;
+    }
     bool rot_new = snap.twoPlayer && game_face;
     bool mode_changed = first || snap.twoPlayer != s_two || rot_new != s_rot;
     if (mode_changed) {  // las piezas negras cambian de sprite (giradas cara a cara): se recrean
@@ -1277,7 +1349,7 @@ static void apply_snapshot() {
         for (int i = 0; i < 64; i++) drop_piece(i, false);
     }
     bool structural_prev = !first && !mode_changed;
-    bool animate = structural_prev && snap.plies == prev.plies + 1 && snap.lastOp != 2;
+    bool animate = structural_prev && snap.plies == prev.plies + 1 && !loaded;
     bool cap = structural_prev && is_capture(prev, snap);
     bool mover_is_human = snap.whiteToMove != snap.humanWhite;  // quien acaba de mover es el contrario del que tiene turno
     bool new_flip = !snap.humanWhite && !snap.twoPlayer;
@@ -1285,7 +1357,7 @@ static void apply_snapshot() {
     if (new_flip != flipped || mode_changed) { flipped = new_flip; relayout(); }
     bool same_pos = structural_prev && snap.plies == prev.plies && memcmp(snap.board, prev.board, 64) == 0 &&
                     snap.awaiting == prev.awaiting && snap.level == prev.level && snap.humanWhite == prev.humanWhite &&
-                    snap.effLevel == prev.effLevel && snap.status == prev.status && snap.adaptEvent == 0 && snap.lastOp != 2 &&
+                    snap.effLevel == prev.effLevel && snap.status == prev.status && snap.adaptEvent == 0 && !loaded &&
                     snap.resigned == prev.resigned && !strcmp(snap.name1, prev.name1) && !strcmp(snap.name2, prev.name2);
     if (!same_pos) {
         if (sel >= 0) { unlift(sel); sel = -1; memset(target, 0, sizeof target); }
@@ -1299,13 +1371,20 @@ static void apply_snapshot() {
             update_status(cap && !mover_is_human, cap && mover_is_human);
         }
     }
+    if (hint_wait) {
+        hint_wait = false;
+        if (same_pos && !s_two) show_hint_status();
+    }
     paint_squares();
     update_buttons();
     handle_op();
     update_clock_ui();
     if (!lv_obj_has_flag(dlg_slots, LV_OBJ_FLAG_HIDDEN)) refresh_slots();
-    if (game_over()) end_effects(); else if (!animate && !same_pos) banner_shown = false;
-    have_snap = true;
+    if (snap.over) end_effects();
+    else {
+        if (banner_shown) banner_cb(nullptr);   // se deshizo el final: fuera el cartel
+        banner_shown = false;
+    }
     prev = snap;
     prev.hasHint = false;
 }
@@ -1313,6 +1392,8 @@ static void apply_snapshot() {
 static void poll_cb(lv_timer_t *) {
     Snapshot s;
     if (host->poll(s)) {
+        if (wait_new && s.game == wait_game) return;   // aún es la partida anterior (la CPU acabó de mover)
+        wait_new = false;
         if (!have_snap)
             for (int i = 0; i < 64; i++) drop_piece(i, false);  // partida nueva: vaciar el tablero mostrado
         snap = s;
@@ -1363,6 +1444,8 @@ void ui_game_debug_tap_square(int s) {
     }
     bool has = false;
     for (int i = 0; i < snap.nLegal; i++) if (snap.legal[i].from == s) has = true;
+    if (own && !has && !s_two)
+        set_speech(snap.status == ce::ST_CHECK ? "¡Primero salva a tu rey!" : "Esa no se puede mover", Mood::Surprised);
     if (own && has && s != sel) select_square(s); else select_square(-1);
 }
 

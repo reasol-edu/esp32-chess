@@ -45,7 +45,7 @@ private:
     volatile uint8_t resetReq_ = 0;
     // Solo de la tarea
     Settings cur_;                       // lo aplicado
-    bool radio_ = false, connecting_ = false, scanning_ = false, mdns_ = false;
+    bool radio_ = false, connecting_ = false, scanning_ = false, mdns_ = false, awake_ = false;
     uint32_t radioRetry_ = 0, since_ = 0, nextTry_ = 0, rssiAt_ = 0, scanSince_ = 0, scanTry_ = 0;
     int fails_ = 0;
     NetFail lastFail_ = NetFail::NONE;

@@ -81,6 +81,7 @@ void NetService::radio_on() {
         return;
     }
     radio_ = true;
+    awake_ = false;
     uint32_t a = 0, b = 0, c = 0;
     hostedGetSlaveVersion(&a, &b, &c);
     String mac = WiFi.macAddress();
@@ -257,6 +258,10 @@ void NetService::run() {
         step_connection();
         step_scan();
         step_mdns();
+        if (cur_.webOn != awake_) {   // sin el ahorro de energía del WiFi la página responde en 20 ms en vez de en 95
+            awake_ = cur_.webOn;
+            WiFi.setSleep(!awake_);
+        }
         web_.want(cur_.webOn && net_status().state == NetState::CONNECTED, cur_.webCode);
     }
 }

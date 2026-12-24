@@ -14,6 +14,7 @@ struct Settings {
     uint32_t ip = 0, mask = 0, gw = 0, dns = 0;   // primer octeto en el byte alto (ver ip_logic.h)
     char pin[5] = "";                             // "" = sin PIN
     bool webOn = false;                           // página para seguir la partida desde un navegador
+    bool playOn = false;                          // se puede jugar contra alguien del mismo WiFi (independiente de webOn)
     bool updNotify = false;                       // mirar una vez al día si hay una versión nueva (instalar es siempre a mano)
     char webCode[5] = "";                         // código de 4 cifras para verla; "" = sin código
 };

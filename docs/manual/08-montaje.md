@@ -68,6 +68,28 @@ espectadores. El Dragón sigue pensando sus 5 s.
 Para tocar la página sin la placa: `make web-dev` y abre <http://127.0.0.1:8080>. Juega una partida sola con el mismo código que genera los
 mensajes en el aparato (`tools/web/dev.py` explica cómo manejarla a mano).
 
+## Las actualizaciones
+
+`Updater` consulta las releases de GitHub solo cuando se le pide (o una vez al día con *Avisarme*). Antes de tocar la flash descarga la imagen
+entera a PSRAM y comprueba:
+
+- el certificado TLS contra las raíces de `src/update/fw_ca.h` (para eso pone el reloj en hora por NTP);
+- el tamaño y el SHA-256 que publica GitHub;
+- la marca `#ajedrez-fw:<placa>:<datos>` que lleva cada binario: tiene que ser de la misma placa y su versión de los datos no puede ser menor que
+  la de los datos guardados.
+
+Escribe en la otra partición con el WiFi apagado, porque escribir en la flash mientras llega tráfico puede colgar el SDIO del C6. La versión nueva
+se da por buena a los 15 s; si se cuelga o se reinicia antes, el cargador vuelve a la anterior. Medido en la placa: 2 s para descargar 1,3 MB y
+14-17 s para escribir 2,2 MB.
+
+**La versión de los datos** (`DATA_MODEL_VERSION`, en `include/version.h`) se sube cuando la versión publicada anterior no sabría leer lo que
+guarda la nueva: partidas, preferencias o ajustes. `test_update` falla si cambia alguno de esos formatos, para no olvidarlo. El número se guarda
+también junto a las partidas, y cuenta el mayor de los dos. Si hace falta convertir datos, hazlo al guardarlos y no al arrancar: así, si el
+cargador vuelve atrás, la versión anterior aún los entiende.
+
+**Para publicar una versión:** pon el número en `include/version.h` y la fecha en `CHANGELOG.md`, y sube la etiqueta `v<versión>`. La Action
+comprueba que coinciden y adjunta los binarios y el fichero `…-datos-<n>.txt`. No cambies esos nombres: los aparatos los buscan.
+
 ## Estructura
 
 ```
@@ -75,6 +97,8 @@ src/main.cpp               Arranque: pantalla DSI, táctil, LVGL, PPA y UI
 src/game_service.*         Tarea del motor (núcleo 1) y cola de órdenes
 src/game/                  Lógica de partida (GameCore), niveles, aviso de peligro, modo adaptable y formato de guardado; sin LVGL ni FreeRTOS
 src/net_service.*          Tarea de red (núcleo 0): WiFi por el ESP32-C6, mDNS y ajustes en NVS
+src/updater.*              Actualización desde GitHub
+src/update/                Versiones, lista de releases, marca del binario y certificados
 src/web_server.*           Página web para espectadores: rutas, eventos y código
 src/web/                   Notación en español y mensajes JSON: lógica pura
 web/index.html             La página (scripts/embed_web.py la comprime al compilar)
@@ -127,7 +151,9 @@ No hace falta instalar PlatformIO ni compilar nada: cada versión publicada incl
 | `esp32-chess-<versión>-completo.bin` | Imagen única: cargador, particiones y programa | `0x0` | **Se borran** |
 | `esp32-chess-<versión>-app.bin` | Solo el programa | `0x10000` | Se conservan |
 
-**La primera vez** (o si la placa no arranca) usa el fichero `completo`. El `app` solo sirve para **actualizar** una placa que ya lo tenía.
+El fichero `…-datos-<n>.txt` no se graba: lo usan los aparatos para saber si pueden volver a esa versión.
+
+**La primera vez** (o si la placa no arranca) usa el fichero `completo`. El `app` solo sirve para **actualizar** una placa que ya lo tenía. Desde la 0.2.0 es más fácil [desde el propio aparato](10-configuracion.md#versiones).
 
 Hay dos formas de grabarlo, con la placa conectada por USB al conector que sirve para programar. Comprueba antes la versión de tu placa en [La placa: revisiones](#la-placa-revisiones).
 
@@ -188,7 +214,12 @@ esptool --chip esp32p4 --port /dev/ttyACM0 --baud 921600 write-flash 0x0 esp32-c
 
 Si da «Permission denied», añade tu usuario al grupo que controla los puertos y vuelve a iniciar sesión: `sudo usermod -aG dialout $USER` (en Arch, el grupo es `uucp`).
 
-Para **solo actualizar** conservando las partidas, cambia `0x0` por `0x10000` y usa el fichero `…-app.bin`.
+Para **solo actualizar** conservando las partidas, cambia `0x0` por `0x10000` y usa el fichero `…-app.bin`. Si el aparato ya se ha actualizado
+alguna vez por WiFi, puede estar arrancando desde la otra partición; para que use la que acabas de grabar, borra antes la marca de arranque:
+
+```bash
+esptool --chip esp32p4 --port <puerto> erase-region 0xe000 0x2000
+```
 
 !!! tip "Si no conecta"
     - Cierra cualquier programa que tenga abierto el puerto (monitor serie de PlatformIO o del IDE de Arduino): el puerto no se puede compartir, y esptool dirá que está ocupado.

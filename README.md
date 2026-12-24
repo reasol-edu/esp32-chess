@@ -39,6 +39,7 @@ conexión a internet. Usa **LVGL 9.6** con la unidad de dibujo **PPA** del ESP32
 - **Nombres** opcionales con teclado en pantalla (con ñ y tildes), que solo se guardan en el propio aparato.
 - **Configuración** con PIN opcional, WiFi y nombre en la red (`ajedrez.local`), y vuelta a los valores de fábrica.
 - **En directo**: la partida se puede seguir desde el navegador de cualquier móvil u ordenador del mismo WiFi, con código opcional.
+- **Actualizaciones** desde GitHub sin cables, comprobadas antes de instalar y siempre a petición.
 - **Guardar y cargar** partidas en 3 huecos, y **guardado automático**: al volver a encender se puede seguir la partida a medias.
 - Muy visual: tablero de madera, piezas animadas, mascota que reacciona y confeti al ganar.
 
@@ -70,7 +71,7 @@ PlatformIO no suele estar en el `PATH`: `~/.platformio/penv/bin/pio`.
 pio run -e jc1060p470                         # compila (con PPA)
 ESPTOOL=<venv>/bin/esptool tools/flash.sh     # graba la placa (hace falta esptool 5.3.dev3)
 pio run -e jc1060p470_v1                      # placa original (chip ES y panel antiguo); sin probar
-pio test -e native                            # 89 tests del motor y de la lógica de partida, en el PC
+pio test -e native                            # 97 tests del motor y de la lógica de partida, en el PC
 tools/sim/shot.sh mid                         # captura de la interfaz sin placa
 ```
 

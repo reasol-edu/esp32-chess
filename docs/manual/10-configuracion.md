@@ -4,7 +4,7 @@ Este anexo es para **personas adultas**. Para jugar no hace falta configurar nad
 
 Toca el botón del **engranaje**, arriba a la derecha en la pantalla de nueva partida:
 
-![Menú de configuración con las tarjetas WiFi, En directo, PIN, Restablecer y Acerca de](img/cfg.png)
+![Menú de configuración con las tarjetas WiFi, En directo, PIN, Restablecer, Versiones y Acerca de](img/cfg.png)
 
 | Tarjeta | Para qué sirve |
 |---|---|
@@ -12,6 +12,7 @@ Toca el botón del **engranaje**, arriba a la derecha en la pantalla de nueva pa
 | **En directo** | Seguir la partida desde un móvil, una tableta o un ordenador. |
 | **PIN** | Que solo tú puedas entrar en la configuración. |
 | **Restablecer** | Borrar los ajustes, o dejar el aparato como nuevo. |
+| **Versiones** | Actualizar el programa. |
 | **Acerca de** | Versión, placa, dirección MAC y memoria. |
 
 Los cambios se guardan al momento. Si te la dejas abierta, se cierra sola a los 2 minutos sin tocar la pantalla.
@@ -70,6 +71,28 @@ Tras 5 fallos seguidos hay que esperar 1 minuto, y el doble cada vez que se repi
 
 !!! tip "¿Has olvidado el PIN?"
     Enciende el aparato **con un dedo puesto en la pantalla** y mantenlo 10 segundos. Podrás borrarlo todo, también las partidas guardadas y la red WiFi. El PIN evita las travesuras, pero no protege de un adulto con el aparato en la mano.
+
+## Versiones
+
+Para poner al día el programa sin cables. Hace falta el WiFi con internet.
+
+![Pantalla Versiones con la lista de versiones y los botones para instalarlas](img/cfg_net_upd_list.png)
+
+1. Toca **Buscar**. Aparecen las últimas versiones publicadas.
+2. Toca **Instalar** en la que quieras y confirma. Si hay PIN, lo pide.
+3. Espera sin apagar el aparato. Tarda menos de un minuto y se reinicia solo.
+
+Las partidas, los nombres y los ajustes se conservan.
+
+- **Avisarme:** viene apagado. Si lo activas, el aparato mira una vez al día si hay una versión nueva y, si la hay, pone un punto amarillo en el engranaje. **Nunca instala nada por su cuenta.**
+- **Volver a una versión anterior:** se puede, salvo que ponga «No compatible». Eso significa que no sabría leer tus partidas y ajustes de ahora.
+- **Si algo va mal:** si la descarga se corta o no es la publicada, no se instala. Si la versión nueva no llega a arrancar, el aparato vuelve solo a la que tenía.
+
+!!! note "Qué se envía"
+    Al buscar se consulta la página del proyecto en GitHub y un servidor de hora. No se envían nombres, partidas ni ajustes, pero esos servidores ven la dirección de internet de tu casa o centro, como con cualquier página web.
+
+!!! note "Si tienes la versión 0.1.0"
+    Esa versión no sabe actualizarse sola: hay que [grabar la siguiente por USB](08-montaje.md#grabar-el-firmware-ya-compilado) una vez.
 
 ## Restablecer
 

@@ -46,12 +46,23 @@ Para grabar la placa original: `pio run -e jc1060p470_v1` y `PIO_ENV=jc1060p470_
   Durante la puesta a punto se vieron rayas verticales tenues en grises medios que desaparecieron sin que se aislara la causa
   (se probó carril 600/900, reloj 40/48 MHz y `disable_lp`, sin efecto o peor); si reaparecen, empezar por ahí.
 
+## El WiFi
+
+El ESP32-P4 no tiene WiFi: lo pone un **ESP32-C6** de la placa por SDIO (ESP-Hosted). La placa probada lleva el firmware 2.3.2 en el C6, más
+antiguo que el que espera Arduino 3.3.8 (2.12.3), y aun así funciona. Lo que hay que saber:
+
+- El C6 descarta a menudo el primer intento de conexión (`ASSOC_LEAVE`). `NetService` lo repite.
+- No se puede buscar redes y conectar a la vez: una orden cancela la otra.
+- No se llama a `WiFi.disconnect()` antes de la primera conexión, porque puede colgar el driver.
+
 ## Estructura
 
 ```
 src/main.cpp               Arranque: pantalla DSI, táctil, LVGL, PPA y UI
 src/game_service.*         Tarea del motor (núcleo 1) y cola de órdenes
 src/game/                  Lógica de partida (GameCore), niveles, aviso de peligro, modo adaptable y formato de guardado; sin LVGL ni FreeRTOS
+src/net_service.*          Tarea de red (núcleo 0): WiFi por el ESP32-C6, mDNS y ajustes en NVS
+src/config/                Ajustes, PIN, IP y lista de redes: lógica pura, sin LVGL ni WiFi
 src/save_store_nvs.*       Almacén de partidas guardadas en NVS
 src/engine/                Motor de ajedrez adaptado como librería (namespace ce)
 src/ui/ui_game.cpp         Pantalla de juego: tablero, paneles (1 y 2 jugadores), diálogos, teclado de nombres, confeti

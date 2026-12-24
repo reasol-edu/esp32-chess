@@ -1,0 +1,51 @@
+// Red y ajustes: tarea propia en el núcleo 0. El ESP32-P4 no tiene WiFi; lo pone un ESP32-C6 por SDIO (ESP-Hosted), y encenderlo
+// tarda unos 2 s, así que nada de esto puede ir en el hilo de LVGL.
+#pragma once
+#include <Arduino.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
+#include "config_host.h"
+
+class NetService : public ConfigHost {
+public:
+    void begin();
+    Settings settings() override;
+    void apply(const Settings &s) override;
+    NetStatus net_status() override;
+    void net_scan() override { scanReq_ = true; }
+    int net_aps(NetAp *out, int max) override;
+    void factory_reset(bool everything) override { resetReq_ = everything ? 2 : 1; }
+    SysInfo sys_info() override;
+
+private:
+    void run();
+    void store(const Settings &s);
+    void radio_on();
+    void radio_off();
+    void connect();
+    void give_up(NetFail why);
+    void on_disconnected(int reason);
+    void step_connection();
+    void step_scan();
+    void step_mdns();
+    void set_state(NetState st, NetFail f = NetFail::NONE);
+    struct Lock { SemaphoreHandle_t m; Lock(SemaphoreHandle_t x) : m(x) { xSemaphoreTake(m, portMAX_DELAY); } ~Lock() { xSemaphoreGive(m); } };
+
+    SemaphoreHandle_t mu_ = nullptr;
+    // Compartido (protegido por mu_)
+    Settings set_;
+    NetStatus st_;
+    NetAp aps_[NET_MAX_APS];
+    int nAps_ = 0;
+    char radioVer_[16] = "";
+    bool dirty_ = false;
+    volatile bool scanReq_ = false;
+    volatile uint8_t resetReq_ = 0;
+    // Solo de la tarea
+    Settings cur_;                       // lo aplicado
+    bool radio_ = false, connecting_ = false, scanning_ = false, mdns_ = false;
+    uint32_t radioRetry_ = 0, since_ = 0, nextTry_ = 0, rssiAt_ = 0, scanSince_ = 0, scanTry_ = 0;
+    int fails_ = 0;
+    NetFail lastFail_ = NetFail::NONE;
+    QueueHandle_t reasons_ = nullptr;    // motivos de desconexión, desde la tarea de eventos del WiFi
+};

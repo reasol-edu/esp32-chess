@@ -1,0 +1,259 @@
+#include "net_service.h"
+#include <ESPmDNS.h>
+#include <Preferences.h>
+#include <WiFi.h>
+#include <esp_wifi.h>
+#include "esp32-hal-hosted.h"
+
+static const char *NS = "config", *KEY = "s";
+static const uint32_t CONNECT_MS = 20000;   // sin conseguirlo en este tiempo, se da por fallida
+static const uint32_t RETRY_MS = 30000;     // y se vuelve a probar sola
+
+static bool due(uint32_t t) { return (int32_t)(millis() - t) >= 0; }
+static IPAddress addr(uint32_t v) { return IPAddress(v >> 24, v >> 16 & 255, v >> 8 & 255, v & 255); }
+static uint32_t num(const IPAddress &a) { return (uint32_t)a[0] << 24 | a[1] << 16 | a[2] << 8 | a[3]; }
+
+void NetService::begin() {
+    mu_ = xSemaphoreCreateMutex();
+    reasons_ = xQueueCreate(8, sizeof(int));
+    Preferences p;
+    if (p.begin(NS, false)) {   // de escritura para crear el espacio la primera vez; sin ajustes, valores de fábrica
+        uint8_t b[SETTINGS_BYTES];
+        if (p.isKey(KEY) && p.getBytesLength(KEY) == sizeof b && p.getBytes(KEY, b, sizeof b) == sizeof b) settings_decode(b, sizeof b, set_);
+        p.end();
+    }
+    cur_ = set_;
+    xTaskCreatePinnedToCore([](void *s) { ((NetService *)s)->run(); }, "net", 8192, this, 1, nullptr, 0);
+}
+
+Settings NetService::settings() { Lock l(mu_); return set_; }
+void NetService::apply(const Settings &s) { Lock l(mu_); set_ = s; dirty_ = true; }
+NetStatus NetService::net_status() { Lock l(mu_); return st_; }
+int NetService::net_aps(NetAp *out, int max) {
+    Lock l(mu_);
+    int n = nAps_ < max ? nAps_ : max;
+    memcpy(out, aps_, n * sizeof *out);
+    return n;
+}
+
+SysInfo NetService::sys_info() {
+    SysInfo i;
+    { Lock l(mu_); strlcpy(i.radio, radioVer_, sizeof i.radio); }
+    snprintf(i.chip, sizeof i.chip, "ESP32-P4 v%d.%d", (int)ESP.getChipRevision() / 100, (int)ESP.getChipRevision() % 100);
+    i.ramFree = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+    i.psramFree = heap_caps_get_free_size(MALLOC_CAP_SPIRAM);
+    i.uptime = millis() / 1000;
+    return i;
+}
+
+void NetService::store(const Settings &s) {
+    uint8_t b[SETTINGS_BYTES];
+    size_t n = settings_encode(s, b, sizeof b);
+    Preferences p;
+    if (!p.begin(NS, false) || p.putBytes(KEY, b, n) != n) Serial.println("[net] no se pudieron guardar los ajustes");
+    p.end();
+}
+
+void NetService::set_state(NetState st, NetFail f) {
+    Lock l(mu_);
+    st_.state = st;
+    st_.fail = f;
+    if (st != NetState::CONNECTED) st_.ip = 0;
+}
+
+void NetService::radio_on() {
+    if (!due(radioRetry_)) return;
+    set_state(NetState::STARTING);
+    static bool once = false;
+    if (!once) {
+        once = true;
+        WiFi.persistent(false);
+        WiFi.setAutoReconnect(false);   // los reintentos los lleva esta tarea
+        WiFi.onEvent([this](arduino_event_id_t, arduino_event_info_t i) { int r = i.wifi_sta_disconnected.reason; xQueueSend(reasons_, &r, 0); },
+                     ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+    }
+    WiFi.setHostname(cur_.host);
+    if (!WiFi.mode(WIFI_STA)) {
+        Serial.println("[net] el C6 no responde");
+        set_state(NetState::NO_RADIO);
+        radioRetry_ = millis() + RETRY_MS;
+        return;
+    }
+    radio_ = true;
+    uint32_t a = 0, b = 0, c = 0;
+    hostedGetSlaveVersion(&a, &b, &c);
+    String mac = WiFi.macAddress();
+    {
+        Lock l(mu_);
+        snprintf(radioVer_, sizeof radioVer_, "%u.%u.%u", (unsigned)a, (unsigned)b, (unsigned)c);
+        strlcpy(st_.mac, mac.c_str(), sizeof st_.mac);
+    }
+    Serial.printf("[net] WiFi encendido, C6 v%s, ram_libre=%u\n", radioVer_, (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+    if (cur_.ssid[0]) connect(); else set_state(NetState::IDLE);
+}
+
+void NetService::radio_off() {
+    if (mdns_) { MDNS.end(); mdns_ = false; }
+    if (scanning_) { WiFi.scanDelete(); scanning_ = false; }
+    connecting_ = false;
+    WiFi.mode(WIFI_OFF);
+    radio_ = false;
+    { Lock l(mu_); st_.scanning = false; nAps_ = 0; }
+    set_state(NetState::OFF);
+    Serial.println("[net] WiFi apagado");
+}
+
+// No se llama a WiFi.disconnect(): en el P4, antes de la primera conexión, puede colgar el driver (visto en deye-monitor).
+// WiFi.begin() ya corta la conexión anterior si la hay.
+void NetService::connect() {
+    connecting_ = true;
+    fails_ = 0;
+    lastFail_ = NetFail::NONE;
+    since_ = millis();
+    nextTry_ = since_ + 1500;
+    xQueueReset(reasons_);
+    if (cur_.ipManual) WiFi.config(addr(cur_.ip), addr(cur_.gw), addr(cur_.mask), addr(cur_.dns));
+    else WiFi.config(IPAddress(0, 0, 0, 0), IPAddress(0, 0, 0, 0), IPAddress(0, 0, 0, 0));
+    WiFi.begin(cur_.ssid, cur_.pass[0] ? cur_.pass : nullptr);
+    set_state(NetState::CONNECTING);
+}
+
+void NetService::give_up(NetFail why) {
+    connecting_ = false;
+    nextTry_ = millis() + RETRY_MS;
+    set_state(NetState::FAILED, why);
+    Serial.printf("[net] sin conexion, causa=%d\n", (int)why);
+}
+
+void NetService::on_disconnected(int reason) {
+    Serial.printf("[net] desconectado, motivo=%d a los %lu ms\n", reason, (unsigned long)(millis() - since_));
+    if (!connecting_) return;
+    NetFail f = net_fail(reason);
+    if (f != NetFail::NONE) {
+        lastFail_ = f;
+        if (++fails_ >= (f == NetFail::PASSWORD ? 2 : 3) && f != NetFail::OTHER)   // cada intento con mala clave tarda unos 7 s
+            { give_up(f); return; }
+    }
+    nextTry_ = millis() + 300;   // el C6 (2.3.2) descarta el primer intento con ASSOC_LEAVE: hay que repetirlo
+}
+
+void NetService::step_connection() {
+    int reason;
+    while (xQueueReceive(reasons_, &reason, 0) == pdTRUE) on_disconnected(reason);
+    if (!cur_.ssid[0]) {
+        if (WiFi.status() == WL_CONNECTED) esp_wifi_disconnect();   // se olvidó la red a medio conectar
+        return;
+    }
+    bool up = WiFi.status() == WL_CONNECTED && num(WiFi.localIP()) != 0;
+    NetState state = net_status().state;
+    if (up && state != NetState::CONNECTED) {
+        connecting_ = false;
+        {
+            Lock l(mu_);
+            st_.ip = num(WiFi.localIP()); st_.mask = num(WiFi.subnetMask()); st_.gw = num(WiFi.gatewayIP()); st_.dns = num(WiFi.dnsIP());
+            st_.state = NetState::CONNECTED;
+            st_.fail = NetFail::NONE;
+        }
+        rssiAt_ = 0;
+        Serial.printf("[net] conectado en %lu ms, ram_libre=%u\n", (unsigned long)(millis() - since_), (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+    } else if (!up && state == NetState::CONNECTED) {
+        connect();   // se perdió la red
+    } else if (!up && connecting_) {
+        if (millis() - since_ > CONNECT_MS) give_up(lastFail_ == NetFail::NONE ? NetFail::OTHER : lastFail_);
+        else if (due(nextTry_) && !scanReq_) { nextTry_ = millis() + 8000; esp_wifi_connect(); }
+    } else if (!up && state == NetState::FAILED && due(nextTry_) && !scanning_ && !scanReq_) {
+        connect();
+    }
+    if (up && due(rssiAt_)) {
+        rssiAt_ = millis() + 2000;
+        int r = WiFi.RSSI();
+        Lock l(mu_);
+        st_.rssi = r;
+    }
+}
+
+// Buscar y conectar se estorban (una orden cancela la otra): mientras se busca no se reintenta la conexión, y al revés, si el driver
+// está ocupado conectando, la búsqueda se repite hasta que la acepte.
+void NetService::step_scan() {
+    if (scanReq_ && !scanning_) {
+        if (!scanSince_) { scanSince_ = millis(); scanTry_ = scanSince_; Lock l(mu_); st_.scanning = true; }
+        if (!due(scanTry_)) return;
+        scanTry_ = millis() + 500;
+        if (WiFi.scanNetworks(true) == WIFI_SCAN_RUNNING) { scanning_ = true; scanReq_ = false; return; }
+        if (millis() - scanSince_ < 15000) return;
+        scanReq_ = false;
+    } else if (!scanning_) return;
+    int n = scanning_ ? WiFi.scanComplete() : 0;
+    if (n == WIFI_SCAN_RUNNING && millis() - scanSince_ < 25000) return;
+    {
+        Lock l(mu_);
+        nAps_ = 0;
+        for (int i = 0; i < n; i++) net_ap_add(aps_, nAps_, WiFi.SSID(i).c_str(), WiFi.RSSI(i), WiFi.encryptionType(i) != WIFI_AUTH_OPEN);
+        st_.scanning = false;
+        st_.scanSeq++;
+    }
+    WiFi.scanDelete();
+    scanning_ = false;
+    scanSince_ = 0;
+    if (connecting_) connect();   // la búsqueda interrumpió el intento: desde el principio
+}
+
+void NetService::step_mdns() {
+    bool want = net_status().state == NetState::CONNECTED;
+    if (want == mdns_) return;
+    if (want) {
+        if (MDNS.begin(cur_.host)) mdns_ = true;
+    } else {
+        MDNS.end();
+        mdns_ = false;
+    }
+}
+
+void NetService::run() {
+    for (;; delay(50)) {
+        if (resetReq_) {
+            Preferences p;
+            if (p.begin(NS, false)) { p.clear(); p.end(); }
+            if (resetReq_ == 2) {
+                if (p.begin("chess", false)) { p.clear(); p.end(); }   // partidas, guardado automático y nombres
+                Serial.println("[net] valores de fábrica: reinicio");
+                delay(300);
+                ESP.restart();
+            }
+            resetReq_ = 0;
+            Lock l(mu_);
+            set_ = Settings();
+            dirty_ = false;
+            nAps_ = 0;
+        }
+        Settings s;
+        bool save;
+        { Lock l(mu_); s = set_; save = dirty_; dirty_ = false; }
+        if (save) store(s);
+        bool net = strcmp(s.ssid, cur_.ssid) || strcmp(s.pass, cur_.pass) || s.ipManual != cur_.ipManual ||
+                   (s.ipManual && (s.ip != cur_.ip || s.mask != cur_.mask || s.gw != cur_.gw || s.dns != cur_.dns));
+        bool host = strcmp(s.host, cur_.host);
+        cur_ = s;
+        if (!cur_.wifiOn) {
+            scanReq_ = false;
+            scanSince_ = 0;
+            if (radio_) radio_off();
+            else if (net_status().state != NetState::OFF) set_state(NetState::OFF);
+            radioRetry_ = millis();
+            continue;
+        }
+        if (!radio_) { radio_on(); continue; }
+        if (host && mdns_) { MDNS.end(); mdns_ = false; }
+        if (net) {
+            if (cur_.ssid[0]) connect();
+            else {   // red olvidada
+                connecting_ = false;
+                if (net_status().state == NetState::CONNECTED) esp_wifi_disconnect();
+                set_state(NetState::IDLE);
+            }
+        }
+        step_connection();
+        step_scan();
+        step_mdns();
+    }
+}

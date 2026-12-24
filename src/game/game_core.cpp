@@ -208,6 +208,7 @@ bool GameCore::hint() {
     ce::Move mv;
     int score;
     if (!ce::search({4, 1500}, mv, score)) return false;
+    clearEvents();
     snap_.hint = mv;
     snap_.hasHint = true;
     snap_.seq++;

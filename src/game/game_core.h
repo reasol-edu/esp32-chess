@@ -76,6 +76,7 @@ public:
     bool hint();                        // calcula una pista para el humano
     void stopSearch() { ce::stop(); }
     const Snapshot &snap() const { return snap_; }
+    void clearEvents() { snap_.lastOp = snap_.adaptEvent = 0; }  // avisos de un solo uso, ya entregados
 
 private:
     uint32_t next();

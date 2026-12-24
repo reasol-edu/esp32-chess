@@ -223,6 +223,17 @@ void test_promoted_pawn_is_not_captured() {
     TEST_ASSERT_EQUAL(0, g.snap().missingWhite[0]);
 }
 
+void test_one_shot_events_do_not_repeat() {
+    MemSaveStore st;
+    GameCore g; g.setStore(&st);
+    g.newGame(true, 1, false, false);
+    g.humanMove(sq("e2", "e4")); g.cpuMove();
+    TEST_ASSERT_TRUE(g.saveSlot(0));
+    TEST_ASSERT_EQUAL(1, g.snap().lastOp);
+    TEST_ASSERT_TRUE(g.hint());
+    TEST_ASSERT_EQUAL(0, g.snap().lastOp);
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_new_game_snapshot);
@@ -247,5 +258,6 @@ int main() {
     RUN_TEST(test_adaptive_off_does_not_carry_result);
     RUN_TEST(test_danger_ignores_equal_trade);
     RUN_TEST(test_promoted_pawn_is_not_captured);
+    RUN_TEST(test_one_shot_events_do_not_repeat);
     return UNITY_END();
 }

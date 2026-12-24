@@ -25,7 +25,13 @@ void GameService::post_delete(int s) { Cmd c{}; c.type = DELETE_; c.slot = s; po
 
 void GameService::publish() {
     xSemaphoreTake(mu_, portMAX_DELAY);
+    // Si la UI aún no ha visto el anterior, sus avisos de un solo uso no se pueden perder al sobrescribirlo
+    bool unseen = pubSeq_ != seenSeq_;
+    int op = unseen ? pub_.lastOp : 0, ev = unseen ? pub_.adaptEvent : 0;
     pub_ = core_.snap();
+    core_.clearEvents();
+    if (!pub_.lastOp) pub_.lastOp = op;
+    if (!pub_.adaptEvent) pub_.adaptEvent = ev;
     pub_.seq = ++pubSeq_;
     xSemaphoreGive(mu_);
 }

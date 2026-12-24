@@ -55,6 +55,10 @@ Con el WiFi conectado, el navegador de un móvil, una tableta o un ordenador de 
 
 ![La página en un ordenador: el tablero, los jugadores y la lista de jugadas](img/web.png)
 
+En el móvil todo queda debajo del tablero:
+
+![Tres pantallas del móvil: pedir el código, la partida en directo y el repaso de una jugada anterior con el botón Volver al directo](img/web_movil.png)
+
 - El tablero se actualiza solo con cada jugada, y también se ven las piezas comidas y el reloj.
 - Las flechas repasan las jugadas anteriores sin molestar a quien juega. **Volver al directo** lleva a la posición actual.
 - El último botón gira el tablero.

@@ -31,6 +31,10 @@ conexión a internet. Usa **LVGL 9.6** con la unidad de dibujo **PPA** del ESP32
   <img src="docs/manual/img/newgame.png" alt="Elección del animal rival" width="48%">
 </p>
 
+<p align="center">
+  <img src="docs/manual/img/web_play_movil.png" alt="Jugar desde un móvil: poner el nombre, esperar y jugar" width="70%">
+</p>
+
 ## Qué incluye
 
 - **Seis animales como rivales**, de Pollito (casi al azar) a Dragón (el maestro). Los bajos «se despistan» a propósito.
@@ -61,6 +65,7 @@ pip install -r docs/manual/requirements.txt
 make docs          # PDF + web (necesita pandoc, Node.js y Chrome)
 make docs-serve    # previsualización en http://127.0.0.1:8000
 make screenshots   # regenera las capturas con el simulador del PC
+make screenshots-web   # las de la página web (Node.js con puppeteer, y Chrome)
 ```
 
 ## Compilar y grabar

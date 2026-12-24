@@ -67,9 +67,19 @@ Tu amigo puede jugar desde **otra habitación**, con [otro ajedrez como este](#c
 
     ![Pregunta «Luis quiere jugar» con los botones No y ¡Vale!](img/cfg_net_play_join.png)
 
-Tú juegas abajo. En su pantalla, tu amigo también ve sus piezas abajo: toca una pieza y luego la casilla.
+Tú juegas abajo. En su pantalla, tu amigo también ve sus piezas abajo.
 
-![Una partida contra alguien que juega desde un móvil](img/web_play.png)
+### Lo que ve tu amigo en el móvil
+
+![Tres pantallas del móvil: poner el nombre y tocar ¡A jugar!, esperar a que digan que sí, y la partida con sus piezas abajo](img/web_play_movil.png)
+
+1. Pone su nombre y toca **¡A jugar!**
+2. Espera a que en el ajedrez digas **¡Vale!** Si se arrepiente, toca **Cancelar**.
+3. Ya está jugando: toca una pieza y luego la casilla. Los puntos verdes dicen adónde puede ir. Debajo tiene **Deshacer**, **Rendirse** y **Salir**.
+
+En un ordenador o una tableta es igual, con el tablero más grande:
+
+![La misma partida en un ordenador: el tablero a la izquierda y, a la derecha, los botones y la lista de jugadas](img/web_play.png)
 
 ### Con otro ajedrez
 

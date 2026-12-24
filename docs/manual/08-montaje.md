@@ -106,7 +106,7 @@ también junto a las partidas, y cuenta el mayor de los dos. Si hace falta conve
 cargador vuelve atrás, la versión anterior aún los entiende.
 
 **Para publicar una versión:** pon el número en `include/version.h` y en `README.md`, y la fecha en `CHANGELOG.md`; regenera las capturas con
-`make screenshots` (algunas enseñan la versión) y sube la etiqueta `v<versión>`. La Action
+`make screenshots` (algunas enseñan la versión) y, si ha cambiado la página, `make screenshots-web`, y sube la etiqueta `v<versión>`. La Action
 comprueba que coinciden y adjunta los binarios y el fichero `…-datos-<n>.txt`. No cambies esos nombres: los aparatos los buscan.
 
 ## Estructura

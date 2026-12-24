@@ -1017,6 +1017,13 @@ void movepos(int l, step_t &s) {
       if (s.f2 != 0) pos[l + 1].weight_s -= stat_weightw[s.f2 - 1][s.c2];
     }
   }
+  // Torre capturada en su esquina: se pierde ese enroque aunque luego llegue otra torre a la casilla
+  if (s.f2 != 0) {
+    if (s.c2 == 63) pos[l + 1].wrk = 0;
+    else if (s.c2 == 56) pos[l + 1].wrq = 0;
+    else if (s.c2 == 7) pos[l + 1].brk = 0;
+    else if (s.c2 == 0) pos[l + 1].brq = 0;
+  }
   count++;  //
 }
 
@@ -1958,7 +1965,7 @@ int active(step_t &s) {  //
       return -1;
     case -fp:
       if (row[s.c2] < 4) return 1;                                                                   //
-      if (column[s.c2] > 1 && poswk == s.c2 + 7 || column[s.c2] < 8 && posbk == s.c2 + 9) return 1;  //
+      if (column[s.c2] > 1 && poswk == s.c2 + 7 || column[s.c2] < 8 && poswk == s.c2 + 9) return 1;  //
       return -1;
     case fn:
       j = 0;

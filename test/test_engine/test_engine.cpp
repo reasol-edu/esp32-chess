@@ -70,6 +70,13 @@ void test_depth1_is_fast_and_legal() {
     TEST_ASSERT_TRUE(play(best));
 }
 
+static bool is_legal(const Move &m) {
+    Move mv[256];
+    int n = legalMoves(mv, 256);
+    for (int i = 0; i < n; i++) if (mv[i] == m) return true;
+    return false;
+}
+
 static Move sq(const char *a, const char *b, char promo = 0) {
     return Move{(int8_t)((8 - (a[1] - '0')) * 8 + (a[0] - 'a')), (int8_t)((8 - (b[1] - '0')) * 8 + (b[0] - 'a')), promo};
 }
@@ -134,6 +141,13 @@ void test_search_time_by_level() {
     }
 }
 
+void test_no_castling_with_another_rook() {  // la torre de h1 se captura y otra ocupa su casilla: ya no se puede enrocar
+    TEST_ASSERT_TRUE(setFen("4k3/8/8/8/8/6n1/8/R3K2R b KQ -"));
+    const char *seq[][2] = {{"g3", "h1"}, {"a1", "a4"}, {"h1", "g3"}, {"a4", "h4"}, {"e8", "d8"}, {"h4", "h1"}, {"g3", "f5"}};
+    for (auto &m : seq) TEST_ASSERT_TRUE(play(sq(m[0], m[1])));
+    TEST_ASSERT_FALSE(is_legal(sq("e1", "g1")));
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_start_has_20_moves);
@@ -149,5 +163,6 @@ int main() {
     RUN_TEST(test_illegal_move_rejected);
     RUN_TEST(test_threefold_repetition);
     RUN_TEST(test_search_time_by_level);
+    RUN_TEST(test_no_castling_with_another_rook);
     return UNITY_END();
 }

@@ -12,6 +12,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 ap = argparse.ArgumentParser()
 ap.add_argument("--port", type=int, default=8080)
 ap.add_argument("--code", default="")
+ap.add_argument("--host", default="127.0.0.1", help="0.0.0.0 para que entren otros aparatos de la red")
 ap.add_argument("--quiet", action="store_true")
 ap.add_argument("--nolive", action="store_true")
 args = ap.parse_args()
@@ -187,7 +188,7 @@ order("new 1 3 Ana" if args.quiet else "new 2 5 Ana Luis")
 if not args.quiet:
     threading.Thread(target=demo, daemon=True).start()
 print(f"http://127.0.0.1:{args.port}", flush=True)
-srv = http.server.ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+srv = http.server.ThreadingHTTPServer((args.host, args.port), Handler)
 srv.daemon_threads = True
 try:
     srv.serve_forever()

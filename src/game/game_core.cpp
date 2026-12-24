@@ -31,6 +31,10 @@ void GameCore::refresh() {
         if (b[i] > 0) cw[b[i] - 1]++;
         else if (b[i] < 0) cb[-b[i] - 1]++;
     }
+    for (int t = 1; t < 5; t++) {  // las piezas de más vienen de peones coronados: esos peones no se han comido
+        if (cw[t] > init[t]) cw[0] += cw[t] - init[t];
+        if (cb[t] > init[t]) cb[0] += cb[t] - init[t];
+    }
     for (int t = 0; t < 6; t++) {
         snap_.missingWhite[t] = cw[t] < init[t] ? init[t] - cw[t] : 0;  // las promociones pueden dar más de las iniciales
         snap_.missingBlack[t] = cb[t] < init[t] ? init[t] - cb[t] : 0;

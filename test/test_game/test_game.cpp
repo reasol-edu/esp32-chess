@@ -215,6 +215,14 @@ void test_danger_ignores_equal_trade() {  // Cxd5 exd5: caballo por caballo
     TEST_ASSERT_FALSE(g.snap().awaiting);
 }
 
+void test_promoted_pawn_is_not_captured() {
+    GameCore g;
+    g.loadFen("rnb1kb1r/pP2pppp/8/8/8/8/P1PPPPPP/RNBQKBNR w KQkq -", true, 1);
+    TEST_ASSERT_EQUAL(0, g.snap().missingWhite[0]);
+    TEST_ASSERT_TRUE(g.humanMove(sq("b7", "a8", 'q')));
+    TEST_ASSERT_EQUAL(0, g.snap().missingWhite[0]);
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_new_game_snapshot);
@@ -238,5 +246,6 @@ int main() {
     RUN_TEST(test_adaptive_can_be_disabled);
     RUN_TEST(test_adaptive_off_does_not_carry_result);
     RUN_TEST(test_danger_ignores_equal_trade);
+    RUN_TEST(test_promoted_pawn_is_not_captured);
     return UNITY_END();
 }

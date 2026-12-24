@@ -21,7 +21,7 @@ pio test -e native                            # tests del motor y de la lógica 
 tools/sim/shot.sh mid                         # captura de la UI en el PC (sin placa): ver tools/sim/shot.sh
 ```
 
-Al arrancar, el monitor serie debe mostrar `[PPA] 24 sprites generados con SRM en … us` y `LVGL 9.6.0 PPA=1 sprites_ppa=1`.
+Al arrancar, el monitor serie debe mostrar `[PPA] 24 sprites generados con SRM en … us` y `LVGL 9.6.0 PPA=1 sprites_ppa=1 nucleo_ui=0 …`, seguido de la RAM y la PSRAM libres.
 Si el PPA falla, la UI escala por software y lo indica (`sprites_ppa=0`). Cada jugada de la CPU registra su tiempo (`[chess] CPU nivel N: X ms`).
 
 ## La placa: revisiones
@@ -76,12 +76,13 @@ Port del motor de Sergey Urusov a través de `hpsaturn/esp32-chess-engine`. Camb
 - Es una librería: envuelta en `namespace ce`, sin `Serial`, `setup`, `loop` ni pruebas ELO/WAC.
 - La tarea auxiliar, que giraba al 100 % de CPU esperando trabajo, es ahora una llamada síncrona.
 - Tiene un tope de profundidad configurable, además del límite de tiempo.
+- Las listas de jugadas de todos los niveles comparten una pila de 16 KB, y una búsqueda interrumpida descarta la rama a medias.
 
 API (`src/engine/chess_api.h`): `newGame`, `setFen`, `legalMoves`, `play`, `undoPly`, `status`
 (mate, ahogado, material insuficiente, repetición triple, 50 jugadas) y `search`, que devuelve la mejor jugada sin jugarla.
 No es reentrante: debe usarse siempre desde una sola tarea.
 
-Los 13 tests cubren perft (20/400/8902 desde el inicio y 48/2039 en Kiwipete), enroque, captura al paso,
+Los 18 tests cubren perft (20/400/8902 desde el inicio, 48/2039 en Kiwipete y otras dos posiciones), enroque, captura al paso,
 coronación, mate, ahogado, repetición, deshacer y tiempos por profundidad.
 
 

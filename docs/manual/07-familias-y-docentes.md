@@ -22,13 +22,13 @@ Cada nivel combina tres ajustes: cuántas jugadas mira por delante el motor, cu�
 | Pollito | 1 | 0,3 s | 55 % | 0,8 s |
 | Tortuga | 1 | 0,4 s | 25 % | 0,8 s |
 | Conejo | 2 | 0,5 s | 10 % | 0,8 s |
-| Zorro | 3 | 0,8 s | 3 % | — |
-| Búho | 5 | 3 s | 0 % | — |
-| Dragón | hasta 20 | 5 s | 0 % | — |
+| Zorro | 3 | 0,8 s | 3 % | 0,5 s |
+| Búho | 5 | 3 s | 0 % | 0,5 s |
+| Dragón | hasta 20 | 5 s | 0 % | 0,5 s |
 
 Notas:
 
-- En la placa real, Zorro, Búho y Dragón **suelen agotar su tiempo máximo**, así que lo que determina su fuerza es el tiempo, más que la profundidad. Los tres niveles bajos contestan en milisegundos; por eso se les añade una pausa mínima de 0,8 s, para que se note que «piensan».
+- En la placa real, Zorro, Búho y Dragón **suelen agotar su tiempo máximo**, así que lo que determina su fuerza es el tiempo, más que la profundidad. Los tres niveles bajos contestan en milisegundos; por eso se les añade una pausa mínima de 0,8 s, para que se note que «piensan». En los otros tres es de 0,5 s y solo se nota cuando la respuesta es inmediata.
 - Los porcentajes de despistes y los tiempos son valores ajustables en `src/game/difficulty.h`.
 
 ### Ayudas y su intención educativa

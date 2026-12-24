@@ -3,6 +3,37 @@
 Todos los cambios relevantes del proyecto. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y las versiones, [SemVer](https://semver.org/lang/es/).
 
+## [Sin publicar]
+
+### Añadido
+
+- Botón *Volver* en la ventana de nueva partida (si hay una en curso) y en la de coronación: tocar *Nueva* sin querer ya no obliga a perder la partida.
+- *Deshacer* funciona también después del mate o de las tablas, y revierte el ajuste del modo adaptable de esa partida.
+- Mensajes mientras se busca una pista y al tocar una pieza que no se puede mover.
+
+### Cambiado
+
+- Unos 32 KB menos de RAM interna estática, y sin memoria dinámica por jugada: las listas de jugadas de la búsqueda comparten una pila, la repetición se comprueba con huellas de 64 bits en vez de textos FEN y deshacer ya no vuelve a jugar la partida entera.
+- La interfaz corre en el núcleo 0 y el motor en el 1; antes compartían el núcleo 1.
+- Abrir *Nueva* o *Partidas* ya no interrumpe a la CPU (jugaba peor); solo la interrumpe la acción que se elija.
+- Zorro, Búho y Dragón esperan al menos 0,5 s antes de responder, para que se vea la jugada propia.
+- El reloj solo repinta la pantalla cuando cambia lo que muestra.
+
+### Corregido
+
+- La animación de «Piensa...» seguía detrás de las ventanas y el táctil respondía peor mientras tanto.
+- Con muchas piezas coronadas la lista de jugadas se desbordaba y el juego podía declarar un ahogado falso.
+- Al agotarse el tiempo, el motor podía elegir una jugada analizada a medias.
+- Se permitía enrocar con una torre distinta de la original si esta había sido capturada.
+- El aviso de pieza en peligro saltaba en cambios igualados.
+- Un toque mantenido se podía leer como varios (y confirmar un «¿Seguro?»): el táctil ahora filtra las lecturas sin muestra nueva.
+- *Pista* aparecía desactivada en la primera jugada, y tocarla varias veces encolaba búsquedas que retrasaban la jugada siguiente.
+- El cartel de fin se quedaba en pantalla al deshacer, y el girado también al cargar otra partida.
+- Tras deshacer una derrota por tiempo el reloj quedaba parado: ahora ese jugador recibe un minuto.
+- Empezar una partida mientras la CPU pensaba podía recuperar las opciones de la anterior.
+- *Deshacer* con negras retiraba la apertura de la CPU; ahora está desactivado hasta tu primera jugada.
+- Los peones coronados ya no aparecen como comidos.
+
 ## [0.1.0] - 2026-11-11
 
 Primera versión probada en la placa Guition JC1060P470 (ESP32-P4 rev v3.2, panel V2).

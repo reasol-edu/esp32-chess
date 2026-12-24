@@ -108,6 +108,8 @@ jobs:
           # versión de los datos usa el programa, para no ofrecer las que no sabrían leer lo guardado.
           MODEL=$(sed -n 's/^#define DATA_MODEL_VERSION \([0-9]*\).*/\1/p' include/version.h)
           [ -n "$MODEL" ]
+          # Sin su marca, los aparatos rechazarían este binario
+          grep -aqF "#ajedrez-fw:${ENV_NAME}:${MODEL}" "$B/firmware.bin" || { echo "::error::el binario no lleva la marca de placa"; exit 1; }
           if [ -z "$SUFFIX" ]; then
             echo "Versión de los datos: $MODEL. Lo usan los aparatos al actualizarse; no hay que descargarlo." > "dist/esp32-chess-${VERSION}-datos-${MODEL}.txt"
           fi

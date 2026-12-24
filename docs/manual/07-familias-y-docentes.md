@@ -51,6 +51,7 @@ Notas:
 - **Primero sin reloj:** el reloj es para cuando ya dominan el movimiento de las piezas.
 - **Hablar de las jugadas:** pregunta «¿qué quería hacer el rival?» cuando salte el aviso de peligro; es una buena ocasión para razonar.
 - **Varios peques:** usa los tres huecos de *Partidas* para que cada uno guarde la suya.
+- **A distancia:** con [Jugar en red](05-dos-jugadores.md#jugar-en-red), un niño juega en el aparato y otro desde un móvil, una tableta, un ordenador u otro ajedrez, dentro del mismo WiFi.
 - **En el aula:** en modo *Cara a cara* dos niños pueden jugar a la vez, y con el reloj de 3 o 5 minutos se organizan turnos rápidos.
 
 ## Accesibilidad y límites

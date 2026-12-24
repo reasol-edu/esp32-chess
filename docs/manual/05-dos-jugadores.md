@@ -80,6 +80,8 @@ Uno de los dos **crea** la partida, como arriba. El otro, en su ajedrez:
 
 ![Lista de partidas de otros ajedreces, con las que se pueden jugar arriba](img/cfg_net_guest_list.png)
 
+![La misma partida en el ajedrez de quien ha entrado, que juega con negras: sus piezas también están abajo](img/cfg_net_guest_play.png)
+
 Cada uno ve sus piezas abajo. La partida se queda guardada en el ajedrez que la ha creado. Para dejarla, toca **Salir**: tus partidas de siempre siguen ahí.
 
 !!! note "No sale en la lista"
@@ -91,7 +93,10 @@ Cada uno ve sus piezas abajo. La partida se queda guardada en el ajedrez que la 
 - **Rendirse:** hay que tocar dos veces, como en la mesa.
 - **Revancha:** al acabar, si los dos la queréis, empieza otra con los colores cambiados.
 - **Si se corta:** el reloj se para y se le guarda el sitio. Cuando vuelva, seguís donde estabais. Con **Invitar** vuelve a salir el QR.
+- **Un corte no quita tiempo:** si le tocaba al otro, recupera los segundos que se le habían contado, y no pierde aunque su reloj llegue a cero.
 - **Reloj:** aquí no se para al abrir una ventana. El otro está esperando.
+
+![Se ha cortado la conexión del otro: su panel lo dice y sale el botón Invitar](img/cfg_net_play_cut.png)
 
 !!! tip "¿Seguimos mañana?"
     Guarda la partida en **Partidas**. Al cargarla vuelve a salir el QR para que entre tu amigo.

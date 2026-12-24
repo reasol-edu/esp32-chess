@@ -57,7 +57,7 @@ antiguo que el que espera Arduino 3.3.8 (2.12.3), y aun así funciona. Lo que ha
 
 ## La página web
 
-`esp_http_server` en el núcleo 0, solo de lectura. La página (`web/index.html`, con las piezas dentro) ocupa 10 KB comprimida y se
+`esp_http_server` en el núcleo 0, para mirar y para jugar. La página (`web/index.html`, con las piezas dentro) ocupa 14 KB comprimida y se
 sirve en una petición con ETag. El estado llega por **SSE**: un mensaje de unos 250 bytes cuando algo cambia y un latido cada 10 s; el reloj
 avanza en el navegador. La lista de jugadas se pide una vez: cada mensaje lleva la última jugada y una huella (FNV-1a) de todas, y solo si no
 encaja se vuelve a pedir. Los envíos nunca esperan: a quien no le cabe un mensaje se le corta, y vuelve a conectarse solo.
@@ -70,6 +70,21 @@ mensajes en el aparato (`tools/web/dev.py` explica cómo manejarla a mano, tambi
 
 Los mensajes para jugar en red llevan versión: si cambia alguno, sube `NET_API_VERSION` en `include/version.h` y la constante `API` de
 `web/index.html`. `test/test_proto` falla si un mensaje cambia y la compilación se para si las dos no coinciden.
+
+## Jugar en red
+
+Manda siempre el aparato que crea la partida: el otro, sea navegador o pantalla, pide, y el anfitrión comprueba cada orden y contesta. Lo que
+pasa llega por SSE y las órdenes van por POST. Quien entra recibe una clave que le guarda el sitio si se corta.
+
+- **Encontrarse:** cada aparato con *Jugar* activado se anuncia por mDNS como `_ajedrez._tcp`. Quien busca pregunta a cada uno por
+  `/api/hello`, que dice si hay partida y qué versión de la API habla. Si no es la misma, no se puede jugar.
+- **El reloj:** quien juega da señales cada 4 s. Si le toca y pasa 6 s callado, `net_clock.h` para su reloj y le devuelve ese tiempo. A cero,
+  solo pierde si después da señales de vida.
+- **La pantalla invitada** (`NetGuest`) usa solo sockets y corre igual en el PC. `step()` devuelve `false` cuando no tiene nada que hacer: quien
+  la llama tiene que descansar entonces, o el perro guardián reinicia la placa.
+
+Para probar con una sola placa, `tools/net/guest.sh` hace de pantalla invitada en la terminal, y `tools/web/dev.py --host 0.0.0.0` hace de
+anfitrión para otros aparatos de la red.
 
 ## Las actualizaciones
 
@@ -90,7 +105,8 @@ guarda la nueva: partidas, preferencias o ajustes. `test_update` falla si cambia
 también junto a las partidas, y cuenta el mayor de los dos. Si hace falta convertir datos, hazlo al guardarlos y no al arrancar: así, si el
 cargador vuelve atrás, la versión anterior aún los entiende.
 
-**Para publicar una versión:** pon el número en `include/version.h` y la fecha en `CHANGELOG.md`, y sube la etiqueta `v<versión>`. La Action
+**Para publicar una versión:** pon el número en `include/version.h` y en `README.md`, y la fecha en `CHANGELOG.md`; regenera las capturas con
+`make screenshots` (algunas enseñan la versión) y sube la etiqueta `v<versión>`. La Action
 comprueba que coinciden y adjunta los binarios y el fichero `…-datos-<n>.txt`. No cambies esos nombres: los aparatos los buscan.
 
 ## Estructura

@@ -9,7 +9,7 @@ Toca el botón del **engranaje**, arriba a la derecha en la pantalla de nueva pa
 | Tarjeta | Para qué sirve |
 |---|---|
 | **WiFi** | Conectar el aparato a la red y ponerle nombre. |
-| **En red** | Seguir la partida, o jugarla, desde un móvil, una tableta o un ordenador. |
+| **En red** | Seguir la partida, o jugarla, desde un móvil, una tableta, un ordenador u otro ajedrez como este. |
 | **PIN** | Que solo tú puedas entrar en la configuración. |
 | **Restablecer** | Borrar los ajustes, o dejar el aparato como nuevo. |
 | **Versiones** | Actualizar el programa. |
@@ -66,6 +66,8 @@ Con el WiFi conectado, el navegador de un móvil, una tableta o un ordenador de 
 
 Activa **Jugar**. Desde entonces se puede elegir **En red** al empezar una partida. Quien quiera jugar escribe su nombre y espera: **nadie entra si no le dicen que sí en el aparato**. No necesita el código, que es solo para mirar.
 
+Para jugar entre dos ajedreces, activa **Jugar** en los dos. Si apagas **Jugar** durante una partida en red, se corta a quien estaba jugando, aunque **Mirar** siga encendido.
+
 !!! warning "Piensa en quién está en la red"
     La página enseña los nombres de los jugadores y viaja sin cifrar por tu WiFi. En una red compartida, pon un código y usa apodos. No abras el aparato a internet desde el router.
 
@@ -109,3 +111,9 @@ Las partidas, los nombres y los ajustes se conservan.
 - **Borrar todo:** borra además las partidas guardadas, la que esté a medias y los nombres, y reinicia el aparato.
 
 Los dos piden confirmación, y el PIN si lo hay.
+
+## Acerca de
+
+La versión del programa y los datos del aparato. Ten a mano la **versión** si vas a contar un problema, y la **dirección MAC** si la red de tu centro solo admite aparatos apuntados. La MAC se ve con el WiFi encendido.
+
+![Pantalla Acerca de con la versión, la placa, el WiFi, la dirección MAC y la memoria](img/cfg_about.png)

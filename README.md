@@ -86,7 +86,8 @@ están en el [anexo técnico](docs/manual/08-montaje.md).
 ## Estado
 
 Probado en la placa JC1060P470 (ESP32-P4 rev v3.2, panel V2): arranca, el PPA funciona (24 sprites con SRM en ~19 ms) y el táctil
-responde. Los niveles se han ajustado con medidas reales. Pendiente: comparar rendimiento con y sin PPA y sonido.
+responde. Los niveles se han ajustado con medidas reales. Jugar en red está probado entre la placa y un ordenador, como navegador y como
+pantalla invitada, pero todavía no entre dos placas. Pendiente: comparar rendimiento con y sin PPA y sonido.
 Ver el [registro de cambios](CHANGELOG.md).
 
 ## Licencia y créditos

@@ -48,7 +48,8 @@ struct Snapshot {
     GamePrefs prefs; // últimas opciones elegidas (para precargar el diálogo)
     int lastOp;      // última operación de guardado: 1 guardada, 2 cargada, 3 borrada, 4 reanudada; en negativo, fallo de cada una
     SlotInfo resume;     // partida interrumpida que había al arrancar (guardado automático)
-    ClockState clock;    // reloj de la partida reanudada (válido con lastOp == 4)
+    ClockState clock;    // reloj al publicar este snapshot; el que corre se consulta aparte
+    int flagFell;        // a quién se le acabó el tiempo: 0 nadie, 1 blancas, 2 negras (y entonces `resigned` vale lo mismo)
     bool hasHint;
     ce::Move hint;
     uint32_t seq;  // se incrementa con cada cambio
@@ -75,7 +76,7 @@ public:
     bool deleteSlot(int slot);                     // el humano sigue adelante pese al aviso
     // Guardado automático: llamar cuando la partida lleva un momento quieta. Escribe solo si le toca a una persona y la
     // partida ha cambiado; borra el registro si ha terminado. Devuelve true si ha tocado el almacén.
-    bool autosave(const ClockState &clock);
+    bool autosave();
     bool resumeAuto();          // recupera la partida interrumpida
     bool over() const { return snap_.status >= ce::ST_MATE || resigned_ != 0; }
     bool humanMove(const ce::Move &m);  // jugada del humano (debe ser legal)
@@ -84,6 +85,15 @@ public:
     bool hint();                        // calcula una pista para el humano
     void stopSearch() { ce::stop(); }
     const Snapshot &snap() const { return snap_; }
+    // Reloj de dos jugadores: corre para quien tiene el turno desde la primera jugada. Hay que llamar a clockTick a menudo y
+    // justo antes de cada orden, para que el tiempo se cargue a quien le tocaba. Devuelve true si a alguien se le ha acabado
+    // (pierde: queda como una rendición).
+    bool clockTick(uint32_t nowMs);
+    void clockPause(bool on) { paused_ = on; }
+    bool clockOn() const { return twoPlayer_ && clock_.minutes && !over() && snap_.plies > 0; }   // en juego, aunque esté en pausa
+    bool clockRunning() const { return clockOn() && !paused_; }
+    const ClockState &clock() const { return clock_; }
+    void setClock(const ClockState &c) { clock_ = snap_.clock = c; }
     void clearEvents() { snap_.lastOp = snap_.adaptEvent = 0; }  // avisos de un solo uso, ya entregados
 
 private:
@@ -114,4 +124,10 @@ private:
     GamePrefs prefs_;
     void loadPrefs();  // posición inicial no estándar: no se puede guardar
     int op_ = 0;
+    void clockStart(int minutes);
+    ClockState clock_;
+    uint32_t clockLast_ = 0;
+    bool paused_ = false;
+    int fell_ = 0;           // como Snapshot::flagFell
+    static constexpr int32_t CLOCK_GRACE_MS = 60000;   // lo que recibe quien se quedó sin tiempo si se deshace
 };

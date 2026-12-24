@@ -48,10 +48,12 @@ struct SimHost : GameHost {
     void post_load(int s) override { if (core.loadSlot(s)) cpu_pending = core.cpuMayMove(); dirty = true; }
     void post_delete(int s) override { core.deleteSlot(s); dirty = true; }
     void post_resume() override { core.resumeAuto(); dirty = true; }
-    ClockState clock;
-    void set_clock(const ClockState &c, bool) override { clock = c; }
+    void clock(ClockState &c, bool &running) override { c = core.clock(); running = core.clockRunning(); }
+    void pause_clock(bool on) override { core.clockPause(on); }
+    void left(int side, int ms) { ClockState c = core.clock(); c.left[side] = ms; core.setClock(c); }
     void stop_search() override {}
     bool poll(Snapshot &out) override {
+        if (core.clockTick(g_now)) dirty = true;
         if (dirty) { dirty = false; out = core.snap(); return true; }
         if (cpu_pending) { cpu_pending = false; core.cpuMove(); out = core.snap(); return true; }
         return false;
@@ -129,7 +131,8 @@ static void interrupted(bool two) {
     }
     if (!two) g.cpuMove();
     ClockState c; c.minutes = o.clockMin; c.left[0] = 203000; c.left[1] = 95000;
-    g.autosave(c);
+    g.setClock(c);
+    g.autosave();
     host.core.setStore(&sim_store);
     host.core.newGameFromPrefs();
     host.dirty = true;
@@ -295,9 +298,9 @@ int main(int argc, char **argv) {
                 click(475, 55);          // casilla g8 (caballo negro): debe seleccionarse
             }
             else if (scene == "two_win") { play("f2", "f3"); play("e7", "e5"); play("g2", "g4"); play("d8", "h4"); run(600); }
-            else if (scene == "two_clock") { play("e2", "e4"); run(3000); ui_game_debug_tap("left:b:15"); run(300); }
-            else if (scene == "two_flag") { play("e2", "e4"); ui_game_debug_tap("left:b:1"); run(2500); }
-            else if (scene == "two_flag_undo") { play("e2", "e4"); ui_game_debug_tap("left:b:1"); run(6500); ui_game_debug_tap("undo"); run(600); play("d2", "d4"); run(2000); }
+            else if (scene == "two_clock") { play("e2", "e4"); run(3000); host.left(1, 15000); run(300); }
+            else if (scene == "two_flag") { play("e2", "e4"); host.left(1, 1000); run(2500); }
+            else if (scene == "two_flag_undo") { play("e2", "e4"); host.left(1, 1000); run(6500); ui_game_debug_tap("undo"); run(600); play("d2", "d4"); run(2000); }
             else if (scene == "two_pass") { play("e2", "e4"); play("e7", "e5"); tap("g8"); }
             else if (scene == "two_pass_promo") { host.load("7k/8/8/8/8/8/p7/6K1 b - -", true, 1); run(300); tap("a2"); tap("a1"); }
             else if (scene == "two_pass_win") { play("f2", "f3"); play("e7", "e5"); play("g2", "g4"); play("d8", "h4"); run(600); }

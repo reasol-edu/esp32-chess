@@ -142,6 +142,46 @@ void test_cannot_save_resigned_game() {
     TEST_ASSERT_FALSE(g.saveSlot(0));
 }
 
+// ── Reloj ──
+static void left(const GameCore &g, int32_t w, int32_t b) { TEST_ASSERT_EQUAL(w, g.clock().left[0]); TEST_ASSERT_EQUAL(b, g.clock().left[1]); }
+
+void test_clock_runs_for_side_to_move() {
+    GameCore g; NewGameOpts o = two("Ana", "Luis"); o.clockMin = 3;
+    uint32_t t = 0xFFFFF000u;                              // y sin saltos cuando millis() da la vuelta
+    g.clockTick(t); g.newGame(o); left(g, 180000, 180000);
+    g.clockTick(t += 5000); left(g, 180000, 180000);       // hasta la primera jugada no corre
+    TEST_ASSERT_FALSE(g.clockRunning());
+    g.humanMove(sq("e2", "e4")); TEST_ASSERT_TRUE(g.clockRunning());
+    g.clockTick(t += 7000); left(g, 180000, 173000);
+    g.humanMove(sq("e7", "e5")); g.clockTick(t += 1000); left(g, 179000, 173000);
+    g.clockPause(true); TEST_ASSERT_FALSE(g.clockRunning()); TEST_ASSERT_TRUE(g.clockOn());
+    g.clockTick(t += 60000); left(g, 179000, 173000);      // la pausa no se cobra después
+    g.clockPause(false); g.clockTick(t += 500); left(g, 178500, 173000);
+    g.humanMove(sq("g1", "f3")); TEST_ASSERT_EQUAL(178500, g.snap().clock.left[0]);
+}
+
+void test_flag_falls_and_undo_gives_a_minute() {
+    GameCore g; NewGameOpts o = two("Ana", "Luis"); o.clockMin = 3;
+    g.clockTick(0); g.newGame(o); g.humanMove(sq("e2", "e4"));
+    TEST_ASSERT_FALSE(g.clockTick(179999));
+    TEST_ASSERT_TRUE(g.clockTick(180100));
+    TEST_ASSERT_TRUE(g.over()); TEST_ASSERT_EQUAL(2, g.snap().resigned); TEST_ASSERT_EQUAL(2, g.snap().flagFell); left(g, 180000, 0);
+    TEST_ASSERT_FALSE(g.clockTick(200000));                // solo se avisa una vez
+    TEST_ASSERT_FALSE(g.humanMove(sq("e7", "e5")));
+    TEST_ASSERT_TRUE(g.undo()); TEST_ASSERT_EQUAL(0, g.snap().flagFell); left(g, 180000, 60000);
+    g.humanMove(sq("d2", "d4")); g.resign(false); TEST_ASSERT_EQUAL(0, g.snap().flagFell);   // rendirse no es quedarse sin tiempo
+    g.undo(); left(g, 180000, 60000);
+}
+
+void test_clock_only_in_two_player_and_resets() {
+    MemSaveStore st; GameCore g; g.setStore(&st);
+    NewGameOpts o = two("Ana", "Luis"); o.clockMin = 5;
+    g.clockTick(0); g.newGame(o); g.humanMove(sq("e2", "e4")); g.clockTick(9000); left(g, 300000, 291000);
+    TEST_ASSERT_TRUE(g.saveSlot(0)); TEST_ASSERT_TRUE(g.loadSlot(0)); left(g, 300000, 300000);   // cargada: con el reloj lleno
+    o.twoPlayer = false; g.newGame(o); TEST_ASSERT_EQUAL(0, g.clock().minutes); g.humanMove(sq("e2", "e4")); TEST_ASSERT_FALSE(g.clockOn());
+    o.twoPlayer = true; o.clockMin = 0; g.newGame(o); g.humanMove(sq("e2", "e4")); TEST_ASSERT_FALSE(g.clockTick(99999999)); TEST_ASSERT_FALSE(g.over());
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_sanitize_names);
@@ -154,5 +194,8 @@ int main() {
     RUN_TEST(test_corrupt_prefs_are_ignored);
     RUN_TEST(test_save_load_two_player_with_names);
     RUN_TEST(test_cannot_save_resigned_game);
+    RUN_TEST(test_clock_runs_for_side_to_move);
+    RUN_TEST(test_flag_falls_and_undo_gives_a_minute);
+    RUN_TEST(test_clock_only_in_two_player_and_resets);
     return UNITY_END();
 }

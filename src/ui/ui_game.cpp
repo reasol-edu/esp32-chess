@@ -341,13 +341,9 @@ static void set_spinner(bool on) { spin_on = on; show_spinner(); }
 static bool interactive() { return human_turn() && dialogs_closed(); }
 
 // ── Reloj de ajedrez (opcional) ───────────────────────────────────────────
-// Solo en dos jugadores. Vive en la UI: corre para el bando que tiene el turno desde la primera jugada, se detiene con cualquier
-// diálogo abierto, con el aviso de peligro pendiente o al terminar, y al agotarse rinde a ese bando.
+// Lo lleva GameCore; aquí se enseña y se pide la pausa mientras hay un diálogo abierto.
 static int dlg_clock;                                    // elegido en el diálogo
-static int clock_min;                                    // de la partida en curso
-static int32_t clock_left[2];                            // ms restantes: 0 blancas, 1 negras
-static uint32_t clock_last;
-static int flag_fell = -1;                               // bando al que se le acabó el tiempo
+static ClockState clk;                                   // el de la partida en curso, según la última consulta
 static lv_obj_t *chip_root[2], *chip_lbl[2];             // marcador de cada bando, en su panel
 
 static lv_obj_t *make_chip(lv_obj_t *parent, int x, int y, int w, int h, lv_obj_t **lbl) {
@@ -364,14 +360,16 @@ static lv_obj_t *make_chip(lv_obj_t *parent, int x, int y, int w, int h, lv_obj_
 // Cada cambio de estilo o texto repinta la pantalla entera (modo FULL), así que solo se toca lo que se ve distinto.
 static void update_clock_ui() {
     static int shown[2] = {-1, -1};
-    bool on = clock_min > 0 && s_two;
+    bool run;
+    host->clock(clk, run);
+    bool on = clk.minutes > 0 && s_two;
     bool running = have_snap && !snap.over && snap.plies > 0;
     for (int c = 0; c < 2; c++) {
-        int key = on ? ((clock_left[c] + 999) / 1000) * 4 + 2 + (running && (c == 0) == snap.whiteToMove) : 0;
+        int key = on ? ((clk.left[c] + 999) / 1000) * 4 + 2 + (running && (c == 0) == snap.whiteToMove) : 0;
         if (key == shown[c]) continue;
         shown[c] = key;
         if (on) lv_obj_remove_flag(chip_root[c], LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(chip_root[c], LV_OBJ_FLAG_HIDDEN);
-        int sec = (clock_left[c] + 999) / 1000;
+        int sec = (clk.left[c] + 999) / 1000;
         char buf[16];
         snprintf(buf, sizeof buf, "%d:%02d", sec / 60, sec % 60);
         lv_label_set_text(chip_lbl[c], buf);
@@ -382,35 +380,9 @@ static void update_clock_ui() {
     }
 }
 
-static void set_clock_game(int minutes) {
-    clock_min = minutes;
-    clock_left[0] = clock_left[1] = minutes * 60000;
-    flag_fell = -1;
-    clock_last = lv_tick_get();
-    update_clock_ui();
-}
-
 static void clock_tick(lv_timer_t *) {
-    bool running = clock_min && s_two && have_snap && !snap.over && snap.plies > 0 && flag_fell < 0 && dialogs_closed();
-    if (have_snap && !wait_new) {
-        ClockState c;
-        c.minutes = (uint8_t)clock_min;
-        c.left[0] = clock_left[0];
-        c.left[1] = clock_left[1];
-        host->set_clock(c, running);
-    }
-    uint32_t now = lv_tick_get();
-    int32_t dt = (int32_t)(now - clock_last);
-    clock_last = now;
-    if (!running) return;
-    int side = snap.whiteToMove ? 0 : 1;
-    clock_left[side] -= dt;
-    if (clock_left[side] <= 0) {  // se acabó el tiempo: pierde ese bando
-        clock_left[side] = 0;
-        flag_fell = side;
-        host->post_resign(side == 0);
-    }
-    update_clock_ui();
+    host->pause_clock(!dialogs_closed());
+    if (have_snap && !wait_new) update_clock_ui();
 }
 
 
@@ -604,7 +576,7 @@ static void end_effects() {
         else if (snap.status == ce::ST_MATE) win = snap.whiteToMove ? 1 : 0;
         if (win >= 0) {
             snprintf(title, sizeof title, "¡Ganó %s!", pname(win));
-            snprintf(sub, sizeof sub, flag_fell >= 0 ? "Se acabó el tiempo de %s" : snap.resigned ? "%s se ha rendido" : "¡Jaque mate!", pname(1 - win));
+            snprintf(sub, sizeof sub, snap.flagFell ? "Se acabó el tiempo de %s" : snap.resigned ? "%s se ha rendido" : "¡Jaque mate!", pname(1 - win));
             show_banner(title, sub, 0xFFD23F);
             confetti();
         } else {
@@ -746,7 +718,6 @@ static void start_game() {
     resume_offer = false;
     wait_new = true;
     wait_game = snap.game;
-    set_clock_game(dlg_two ? dlg_clock : 0);
     game_face = dlg_face;
     NewGameOpts o;
     o.humanWhite = dlg_white;
@@ -1121,7 +1092,7 @@ static void update_two_player() {
         lv_label_set_text(side[i].name, pname(i));
         const char *st;
         if (snap.over) {
-            if (snap.resigned) st = snap.resigned == (i == 0 ? 1 : 2) ? (flag_fell >= 0 ? "¡Sin tiempo!" : "Te has rendido") : "¡Has ganado!";
+            if (snap.resigned) st = snap.resigned == (i == 0 ? 1 : 2) ? (snap.flagFell ? "¡Sin tiempo!" : "Te has rendido") : "¡Has ganado!";
             else if (snap.status == ce::ST_MATE) st = (i == 0) == wtm ? "Jaque mate" : "¡Has ganado!";
             else st = "¡Tablas!";
         } else if (mine) st = snap.status == ce::ST_CHECK ? "¡Estás en jaque!" : "¡Tu turno!";
@@ -1407,11 +1378,6 @@ static void handle_op() {
             lv_obj_add_flag(dlg_slots, LV_OBJ_FLAG_HIDDEN);
             banner_cb(nullptr);
             banner_shown = game_over();
-            set_clock_game(snap.twoPlayer ? dlg_clock : 0);   // la partida cargada vuelve a empezar con el reloj lleno
-            if (snap.lastOp == 4) {                           // la reanudada, con el tiempo que quedaba
-                set_clock_game(snap.clock.minutes);
-                for (int i = 0; i < 2; i++) clock_left[i] = snap.clock.left[i];
-            }
             update_buttons();
             break;
         case 3: show_toast("Partida borrada", 0xFFD23F); break;
@@ -1434,18 +1400,12 @@ static void apply_snapshot() {
         dlg_two = snap.prefs.twoPlayer;
         dlg_face = game_face = snap.prefs.faceToFace;
         dlg_clock = snap.prefs.clockMin;
-        set_clock_game(snap.prefs.twoPlayer ? dlg_clock : 0);
         memcpy(dlg_n1, snap.prefs.name1, NAME_LEN);
         memcpy(dlg_n2, snap.prefs.name2, NAME_LEN);
         paint_dialog();
     }
     const bool loaded = snap.lastOp == 2 || snap.lastOp == 4;
     if (loaded) game_face = dlg_face;
-    // Se deshizo la última jugada tras acabarse el tiempo: un minuto para ese bando, y el reloj sigue
-    if (!first && flag_fell >= 0 && prev.over && !snap.over) {
-        clock_left[flag_fell] = 60000;
-        flag_fell = -1;
-    }
     bool rot_new = snap.twoPlayer && game_face;
     bool mode_changed = first || snap.twoPlayer != s_two || rot_new != s_rot;
     if (mode_changed) {  // las piezas negras cambian de sprite (giradas cara a cara): se recrean
@@ -1574,7 +1534,6 @@ void ui_game_debug_tap(const char *w) {
     else if (!strcmp(w, "confirm")) on_hint(nullptr);
     else if (!strcmp(w, "face")) { dlg_face = !dlg_face; refresh_dialog(); }
     else if (!strcmp(w, "clock")) { on_clock(nullptr); refresh_dialog(); }
-    else if (!strncmp(w, "left:", 5)) { clock_left[w[5] == 'w' ? 0 : 1] = atoi(w + 7) * 1000; update_clock_ui(); }
     else if (!strcmp(w, "slots")) on_slots_open(nullptr);
     else if (!strncmp(w, "save:", 5)) slot_action(K_SAVE, atoi(w + 5));
     else if (!strncmp(w, "load:", 5)) slot_action(K_LOAD, atoi(w + 5));

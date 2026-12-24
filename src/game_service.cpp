@@ -26,19 +26,25 @@ void GameService::post_delete(int s) { Cmd c{}; c.type = DELETE_; c.slot = s; po
 
 void GameService::post_resume() { Cmd c{}; c.type = RESUME; post(c); }
 
-void GameService::set_clock(const ClockState &c, bool running) {
+// Pone el reloj al día; si a alguien se le acaba el tiempo, publica el final
+bool GameService::tick() {
+    core_.clockPause(pause_);
+    bool fell = core_.clockTick(millis());
+    if (fell) publish();
+    else share_clock();
+    return fell;
+}
+
+void GameService::share_clock() {
     xSemaphoreTake(mu_, portMAX_DELAY);
-    clock_ = c;
-    clockRunning_ = running;
+    clock_ = core_.clock();
+    clockRunning_ = core_.clockRunning();
     xSemaphoreGive(mu_);
 }
 
 void GameService::autosave() {
-    xSemaphoreTake(mu_, portMAX_DELAY);
-    ClockState c = clock_;
-    xSemaphoreGive(mu_);
     uint32_t t0 = millis();
-    if (core_.autosave(c)) Serial.printf("[chess] guardado automático: %lu ms\n", (unsigned long)(millis() - t0));
+    if (core_.autosave()) Serial.printf("[chess] guardado automático: %lu ms\n", (unsigned long)(millis() - t0));
 }
 
 void GameService::publish() {
@@ -51,6 +57,8 @@ void GameService::publish() {
     if (!pub_.lastOp) pub_.lastOp = op;
     if (!pub_.adaptEvent) pub_.adaptEvent = ev;
     if (moves_) for (int i = 0; i < pub_.plies && i < VIEW_MAX_PLIES; i++) ce::historyMove(i, moves_[i]);
+    clock_ = core_.clock();
+    clockRunning_ = core_.clockRunning();
     pub_.seq = ++pubSeq_;
     xSemaphoreGive(mu_);
 }
@@ -105,13 +113,18 @@ void GameService::thinkIfNeeded() {
 void GameService::run() {
     // Escribir en la flash detiene los dos núcleos un momento: se espera a que la partida lleve un rato quieta, con la
     // animación de la última jugada (280 ms) ya terminada.
-    const TickType_t QUIET = pdMS_TO_TICKS(800);
+    const uint32_t QUIET_MS = 800, CLOCK_MS = 100;
     bool unsaved = false;
+    uint32_t changed = 0;
     Cmd c;
     for (;;) {
-        if (xQueueReceive(q_, &c, unsaved ? QUIET : portMAX_DELAY) != pdTRUE) {
-            if (unsaved) autosave();
-            unsaved = false;
+        uint32_t idle = millis() - changed;
+        uint32_t wait = !unsaved ? UINT32_MAX : idle < QUIET_MS ? QUIET_MS - idle : 0;
+        if (core_.clockOn() && wait > CLOCK_MS) wait = CLOCK_MS;
+        bool got = xQueueReceive(q_, &c, wait == UINT32_MAX ? portMAX_DELAY : pdMS_TO_TICKS(wait)) == pdTRUE;
+        if (tick()) { unsaved = true; changed = millis(); }
+        if (!got) {
+            if (unsaved && millis() - changed >= QUIET_MS) { autosave(); unsaved = false; }
             continue;
         }
         unsaved = true;
@@ -132,5 +145,6 @@ void GameService::run() {
         }
         publish();
         if (!uxQueueMessagesWaiting(q_)) thinkIfNeeded();  // con órdenes pendientes, primero se atienden
+        changed = millis();
     }
 }

@@ -22,6 +22,8 @@ void GameCore::refresh() {
     snap_.hasLast = ce::lastMove(snap_.last);
     snap_.over = snap_.status >= ce::ST_MATE || resigned_ != 0;
     snap_.resigned = resigned_;
+    snap_.flagFell = fell_;
+    snap_.clock = clock_;
     snap_.canUndo = canUndo();
     snap_.twoPlayer = twoPlayer_;
     memcpy(snap_.name1, name1_, NAME_LEN);
@@ -87,6 +89,7 @@ void GameCore::newGame(const NewGameOpts &o) {
     resigned_ = 0;
     event_ = 0;
     ad_.cooldown = 0;  // el ajuste (adj) se conserva entre partidas
+    clockStart(twoPlayer_ ? o.clockMin : 0);
     // Recordar lo elegido para el próximo arranque
     prefs_.humanWhite = o.humanWhite;
     prefs_.level = (uint8_t)snap_.level;
@@ -138,6 +141,24 @@ bool GameCore::resign(bool white) {
     return true;
 }
 
+void GameCore::clockStart(int minutes) {
+    clock_.minutes = (uint8_t)minutes;
+    clock_.left[0] = clock_.left[1] = minutes * 60000;
+    fell_ = 0;
+}
+
+bool GameCore::clockTick(uint32_t now) {
+    int32_t dt = (int32_t)(now - clockLast_);
+    clockLast_ = now;
+    if (!clockRunning() || dt <= 0) return false;
+    int side = snap_.whiteToMove ? 0 : 1;
+    clock_.left[side] -= dt;
+    if (clock_.left[side] > 0) return false;
+    clock_.left[side] = 0;
+    fell_ = side + 1;
+    return resign(side == 0);
+}
+
 void GameCore::applyResult(bool humanWon, bool humanLost) {
     if (!adaptive_) return;
     int before = ad_.adj;
@@ -167,7 +188,7 @@ bool GameCore::loadFen(const char *fen, bool humanWhite, int level) {
     awaiting_ = false;
     ended_ = false;
     fromFen_ = true;
-    resigned_ = 0;
+    resigned_ = fell_ = 0;
     endDelta_ = 0;
     event_ = 0;
     snap_.game++;
@@ -220,6 +241,8 @@ bool GameCore::undo() {
     ad_.adj -= endDelta_;
     endDelta_ = 0;
     resigned_ = 0;
+    if (fell_) clock_.left[fell_ - 1] = CLOCK_GRACE_MS;   // si no, volvería a perder al instante
+    fell_ = 0;
     while (n-- > 0 && ce::plies() > 0) ce::undoPly();
     awaiting_ = false;
     ended_ = false;
@@ -317,6 +340,7 @@ bool GameCore::decodeGame(const uint8_t *buf, size_t len) {
         ad_.adj = h.adj < -Adaptive::MAX_ADJ ? -Adaptive::MAX_ADJ : (h.adj > Adaptive::MAX_ADJ ? Adaptive::MAX_ADJ : h.adj);
         ad_.cooldown = 0;
         endDelta_ = 0;
+        clockStart(twoPlayer_ ? prefs_.clockMin : 0);   // los huecos no guardan el reloj: vuelve a empezar lleno
         snap_.game++;
         awaiting_ = false;
         fromFen_ = false;
@@ -361,7 +385,7 @@ bool GameCore::eraseAuto() {
     return true;
 }
 
-bool GameCore::autosave(const ClockState &clock) {
+bool GameCore::autosave() {
     if (!store_ || fromFen_) return false;
     if (over()) return eraseAuto();
     if (!humanToMove()) return false;                    // con la CPU por contestar vale el turno anterior
@@ -370,7 +394,7 @@ bool GameCore::autosave(const ClockState &clock) {
     if (!n) return false;
     uint32_t sig = auto_sig(save_buf, n);
     if (sig == autoSig_) { autoMine_ = true; return false; }                  // ya está guardada tal cual: no se gasta flash
-    clock_encode(twoPlayer_ ? clock : ClockState(), save_buf + n);
+    clock_encode(clock_, save_buf + n);
     if (!store_->write(AUTO_SLOT, save_buf, n + CLOCK_BYTES)) return false;
     autoSig_ = sig;
     autoMine_ = true;
@@ -381,8 +405,9 @@ bool GameCore::resumeAuto() {
     int n = store_ ? store_->read(AUTO_SLOT, save_buf, sizeof save_buf) : -1;
     bool ok = n > (int)CLOCK_BYTES && decodeGame(save_buf, n - CLOCK_BYTES);
     if (ok) {
-        snap_.clock = ClockState();
-        clock_decode(save_buf + n - CLOCK_BYTES, snap_.clock);   // si el reloj no es válido, se sigue sin él
+        ClockState c;
+        clock_decode(save_buf + n - CLOCK_BYTES, c);   // si el reloj no es válido, se sigue sin él
+        clock_ = twoPlayer_ ? c : ClockState();
         autoMine_ = true;
     } else {
         eraseAuto();   // no se puede rejugar: que no se vuelva a ofrecer

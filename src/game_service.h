@@ -22,11 +22,11 @@ public:
     void post_load(int slot) override;
     void post_delete(int slot) override;
     void post_resume() override;
-    void set_clock(const ClockState &c, bool running) override;
     void stop_search() override { core_.stopSearch(); }
     bool poll(Snapshot &out) override;
     bool view(uint32_t &seen, GameView &out) override;
-    void clock(ClockState &c, bool &running) override;
+    void clock(ClockState &c, bool &running) override;   // para la UI y para los espectadores
+    void pause_clock(bool on) override { pause_ = on; }
 
 private:
     enum Type : uint8_t { NEW, MOVE, UNDO, HINT, CONFIRM, SAVE, LOAD, DELETE_, RESIGN, RESUME };
@@ -37,7 +37,10 @@ private:
     void publish();
     void thinkIfNeeded();
     void autosave();
-    ClockState clock_;   // último reloj que ha comunicado la UI (protegido por mu_)
+    bool tick();
+    void share_clock();
+    volatile bool pause_ = false;
+    ClockState clock_;   // copia del reloj para quien pregunte (protegida por mu_)
     bool clockRunning_ = false;
     ce::Move *moves_ = nullptr;   // jugadas del último snapshot, para los espectadores (PSRAM, protegido por mu_)
     GameCore core_;

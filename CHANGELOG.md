@@ -8,6 +8,7 @@ y las versiones, [SemVer](https://semver.org/lang/es/).
 ### Corregido
 
 - *Buscar partidas* reiniciaba el aparato a los pocos segundos si no había ninguna otra pantalla en la red.
+- *Acerca de* enseñaba la dirección MAC a ceros.
 
 ## [0.4.0] - 2026-12-24
 

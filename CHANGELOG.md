@@ -3,6 +3,18 @@
 Todos los cambios relevantes del proyecto. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y las versiones, [SemVer](https://semver.org/lang/es/).
 
+## [Sin publicar]
+
+### Añadido
+
+- *En red*: jugar contra alguien que está en otro sitio de la casa o de la clase, desde el navegador de su móvil, tableta u ordenador y por el mismo WiFi. Quien está ante la pantalla busca rival con un QR y acepta a quien pide sitio. Apagado de fábrica.
+- En las partidas en red, deshacer necesita el permiso del otro, la revancha tienen que quererla los dos y cambia los colores, y un corte para el reloj hasta que se vuelve. Se guardan y se reanudan como las demás.
+
+### Cambiado
+
+- La tarjeta *En directo* de la configuración pasa a llamarse *En red*, con un interruptor para mirar y otro para jugar.
+- El reloj lo lleva la partida y no la pantalla. En la mesa sigue parándose al abrir una ventana; en red, no.
+
 ## [0.2.0] - 2026-12-24
 
 ### Añadido

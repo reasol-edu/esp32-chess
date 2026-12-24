@@ -1,5 +1,7 @@
 # Jugar con un amigo
 
+Podéis jugar los dos en el mismo aparato, o [cada uno en su sitio](#jugar-en-red).
+
 Toca **Dos jugadores** en la pantalla de nueva partida. Los dos juegan en el mismo aparato, sin máquina.
 
 ![Pantalla de dos jugadores con los nombres, el reloj y el modo de colocación](img/newgame_clock.png)
@@ -48,3 +50,35 @@ Cada jugador tiene su botón **Rendirse**. Para que nadie lo toque sin querer, p
 Cuando un peón llega al final, el que lo ha movido ve la ventana para elegir pieza, **del lado correcto** si estáis cara a cara. Con **Volver** se cierra sin mover el peón.
 
 ![Coronación en el modo cara a cara: la ventana sale girada para quien juega con negras](img/two_promo.png)
+
+## Jugar en red
+
+Tu amigo puede jugar desde **otra habitación**, con el navegador de un móvil, una tableta o un ordenador. Los dos tenéis que estar en el **mismo WiFi**. La primera vez, una persona adulta tiene que [activarlo en la configuración](10-configuracion.md#en-red).
+
+1. Toca **En red** en la pantalla de nueva partida. Escribe tu nombre, elige color y, si queréis, reloj. Después toca **¡A jugar!**
+
+    ![Pantalla para empezar una partida en red, con el nombre, el color y el reloj](img/cfg_net_play_dlg.png)
+
+2. Sale un dibujo de cuadraditos, el **código QR**. Tu amigo lo escanea con la cámara, o escribe la dirección que hay al lado.
+
+    ![Ventana «Buscando rival» con el código QR y la dirección](img/cfg_net_play_wait.png)
+
+3. Tu amigo pone su nombre y pide jugar. En tu pantalla sale quién es: toca **¡Vale!** y empezáis.
+
+    ![Pregunta «Luis quiere jugar» con los botones No y ¡Vale!](img/cfg_net_play_join.png)
+
+Tú juegas abajo. En su pantalla, tu amigo también ve sus piezas abajo: toca una pieza y luego la casilla.
+
+![Una partida contra alguien que juega desde un móvil](img/web_play.png)
+
+- **Deshacer:** se lo pides al otro, y solo se deshace si dice que sí.
+- **Rendirse:** hay que tocar dos veces, como en la mesa.
+- **Revancha:** al acabar, si los dos la queréis, empieza otra con los colores cambiados.
+- **Si se corta:** el reloj se para y se le guarda el sitio. Cuando vuelva a abrir la página, seguís donde estabais. Con **Invitar** vuelve a salir el QR.
+- **Reloj:** aquí no se para al abrir una ventana. El otro está esperando.
+
+!!! tip "¿Seguimos mañana?"
+    Guarda la partida en **Partidas**. Al cargarla vuelve a salir el QR para que entre tu amigo.
+
+!!! note "No se abre la página"
+    En algunos colegios y en las redes de invitados, los aparatos no se ven entre sí. Prueba con otra red WiFi.

@@ -66,7 +66,10 @@ Medido en la placa: página en 17 ms, de la jugada al navegador 56 ms de mediana
 espectadores. El Dragón sigue pensando sus 5 s.
 
 Para tocar la página sin la placa: `make web-dev` y abre <http://127.0.0.1:8080>. Juega una partida sola con el mismo código que genera los
-mensajes en el aparato (`tools/web/dev.py` explica cómo manejarla a mano).
+mensajes en el aparato (`tools/web/dev.py` explica cómo manejarla a mano, también para jugar en red).
+
+Los mensajes para jugar en red llevan versión: si cambia alguno, sube `NET_API_VERSION` en `include/version.h` y la constante `API` de
+`web/index.html`. `test/test_proto` falla si un mensaje cambia y la compilación se para si las dos no coinciden.
 
 ## Las actualizaciones
 
@@ -99,8 +102,9 @@ src/game/                  Lógica de partida (GameCore), niveles, aviso de peli
 src/net_service.*          Tarea de red (núcleo 0): WiFi por el ESP32-C6, mDNS y ajustes en NVS
 src/updater.*              Actualización desde GitHub
 src/update/                Versiones, lista de releases, marca del binario y certificados
-src/web_server.*           Página web para espectadores: rutas, eventos y código
-src/web/                   Notación en español y mensajes JSON: lógica pura
+src/web_server.*           Página web para mirar o jugar: rutas, eventos y código
+src/web/                   Notación en español y mensajes JSON (net_proto.h, los de jugar en red): lógica pura
+src/netplay/               Reglas entre los dos jugadores de una partida en red: lógica pura
 web/index.html             La página (scripts/embed_web.py la comprime al compilar)
 src/config/                Ajustes, PIN, IP y lista de redes: lógica pura, sin LVGL ni WiFi
 src/ui/ui_config.cpp       Pantallas de configuración

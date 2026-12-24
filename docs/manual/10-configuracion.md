@@ -4,12 +4,12 @@ Este anexo es para **personas adultas**. Para jugar no hace falta configurar nad
 
 Toca el botón del **engranaje**, arriba a la derecha en la pantalla de nueva partida:
 
-![Menú de configuración con las tarjetas WiFi, En directo, PIN, Restablecer, Versiones y Acerca de](img/cfg.png)
+![Menú de configuración con las tarjetas WiFi, En red, PIN, Restablecer, Versiones y Acerca de](img/cfg.png)
 
 | Tarjeta | Para qué sirve |
 |---|---|
 | **WiFi** | Conectar el aparato a la red y ponerle nombre. |
-| **En directo** | Seguir la partida desde un móvil, una tableta o un ordenador. |
+| **En red** | Seguir la partida, o jugarla, desde un móvil, una tableta o un ordenador. |
 | **PIN** | Que solo tú puedas entrar en la configuración. |
 | **Restablecer** | Borrar los ajustes, o dejar el aparato como nuevo. |
 | **Versiones** | Actualizar el programa. |
@@ -39,13 +39,18 @@ El aparato recuerda la red y se vuelve a conectar solo.
 !!! warning "La contraseña se guarda sin cifrar"
     Quien tenga el aparato y sepa cómo podría leerla. Si te preocupa, usa una red de invitados.
 
-## En directo
+## En red
 
-Con el WiFi conectado, cualquiera de la casa o de la clase puede **mirar** la partida desde el navegador de su móvil, tableta u ordenador. No hay que instalar nada, y desde ahí no se puede mover ni cambiar nada.
+Con el WiFi conectado, el navegador de un móvil, una tableta o un ordenador de la casa o de la clase sirve para dos cosas. No hay que instalar nada. Las dos vienen **apagadas** y se activan por separado:
 
-![Pantalla En directo con el interruptor, el código, el QR y la dirección](img/cfg_net_live.png)
+- **Mirar:** ver la partida en directo, sin poder tocar nada.
+- **Jugar:** que alguien juegue contra quien está ante la pantalla. Se explica en [Jugar en red](05-dos-jugadores.md#jugar-en-red).
 
-1. Entra en **En directo** y activa **Página web**. Viene apagada.
+![Pantalla En red con los dos interruptores, el código, el QR y la dirección](img/cfg_net_live.png)
+
+### Mirar la partida
+
+1. Entra en **En red** y activa **Mirar**.
 2. En el otro aparato, conectado **al mismo WiFi**, escanea el QR o escribe la dirección, por ejemplo `http://ajedrez.local`.
 
 ![La página en un ordenador: el tablero, los jugadores y la lista de jugadas](img/web.png)
@@ -56,6 +61,10 @@ Con el WiFi conectado, cualquiera de la casa o de la clase puede **mirar** la pa
 - Pueden mirar hasta **6 personas** a la vez.
 
 **Código para mirar:** sin él, puede mirar cualquiera que esté en tu WiFi. Con **Poner un código** eliges 4 cifras y la página las pide la primera vez. Tras 5 fallos hay que esperar 1 minuto. Es distinto del PIN de la configuración.
+
+### Dejar jugar
+
+Activa **Jugar**. Desde entonces se puede elegir **En red** al empezar una partida. Quien quiera jugar escribe su nombre y espera: **nadie entra si no le dicen que sí en el aparato**. No necesita el código, que es solo para mirar.
 
 !!! warning "Piensa en quién está en la red"
     La página enseña los nombres de los jugadores y viaja sin cifrar por tu WiFi. En una red compartida, pon un código y usa apodos. No abras el aparato a internet desde el router.
@@ -96,7 +105,7 @@ Las partidas, los nombres y los ajustes se conservan.
 
 ## Restablecer
 
-- **Borrar los ajustes:** quita la red WiFi, el nombre en la red, la página web con su código y el PIN. Las partidas siguen ahí.
+- **Borrar los ajustes:** quita la red WiFi, el nombre en la red, los permisos de En red con su código y el PIN. Las partidas siguen ahí.
 - **Borrar todo:** borra además las partidas guardadas, la que esté a medias y los nombres, y reinicia el aparato.
 
 Los dos piden confirmación, y el PIN si lo hay.

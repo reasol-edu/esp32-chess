@@ -40,7 +40,7 @@ Notas:
 
 ## Datos personales
 
-- El aparato **no recoge datos personales** ni los envía a ningún sitio. Solo se conecta a una red si una persona adulta activa el [WiFi](10-configuracion.md). Con [En directo](10-configuracion.md#en-directo), que también viene apagado, la partida y los nombres se pueden ver desde esa misma red. Solo sale a internet para [buscar versiones](10-configuracion.md#versiones), si alguien lo pide o activa el aviso.
+- El aparato **no recoge datos personales** ni los envía a ningún sitio. Solo se conecta a una red si una persona adulta activa el [WiFi](10-configuracion.md). Con [En red](10-configuracion.md#en-red), que también viene apagado, la partida y los nombres se pueden ver desde esa misma red, y quien está ante la pantalla decide quién juega. Solo sale a internet para [buscar versiones](10-configuracion.md#versiones), si alguien lo pide o activa el aviso.
 - Los **nombres** son opcionales (hasta 10 caracteres). Se guardan **solo** en la memoria interna del aparato (NVS) y dentro de las partidas guardadas. Para borrarlos: dejar el nombre vacío y empezar una partida nueva, y borrar las partidas guardadas desde *Partidas › Borrar*. Para borrarlo todo de una vez: *Configuración › Restablecer › Borrar todo*.
 - Conviene recordar a los niños que **no hace falta usar el nombre real**: un apodo vale igual.
 - No hay publicidad, compras ni enlaces externos.

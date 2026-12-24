@@ -348,8 +348,9 @@ static const char *net_text(const NetStatus &n, const Settings &s) {
 
 static const char *live_text(const Settings &s, const NetStatus &n, const WebStatus &w) {
     static char b[32];
-    if (!s.webOn) return "Apagado";
+    if (!s.webOn && !s.playOn) return "Apagado";
     if (n.state != NetState::CONNECTED) return "Necesita el WiFi";
+    if (!s.webOn) return "Se puede jugar";
     if (!w.viewers) return "Nadie mirando";
     snprintf(b, sizeof b, w.viewers == 1 ? "1 mirando" : "%d mirando", w.viewers);
     return b;
@@ -385,7 +386,7 @@ static void page_home() {
     header("Configuración", leave);
     Settings s = host->settings();
     home_wifi = home_card(0, LV_SYMBOL_WIFI, BLUE, "WiFi", "", page_wifi);
-    home_live = home_card(1, LV_SYMBOL_EYE_OPEN, GREEN, "En directo", "", page_live);
+    home_live = home_card(1, LV_SYMBOL_EYE_OPEN, GREEN, "En red", "", page_live);
     home_card(2, LV_SYMBOL_EYE_CLOSE, AMBER, "PIN", s.pin[0] ? "Activado" : "Desactivado", page_pin);
     home_card(3, LV_SYMBOL_TRASH, RED, "Restablecer", "Valores de fábrica", page_reset);
     home_upd = home_card(4, LV_SYMBOL_DOWNLOAD, 0x3CC8C8, "Versiones", "", page_update);
@@ -615,17 +616,17 @@ static void page_ip() {
     button(c, "Aplicar", GREEN, 504, 380, 456, 70, [](lv_event_t *e) { apply_ip(e); });
 }
 
-// ── En directo: seguir la partida desde un navegador ──────────────────────
-static lv_obj_t *l_sw, *l_state, *l_url, *l_ip, *l_qr, *l_hint, *l_wifi;
+// ── En red: seguir la partida desde un navegador, o jugarla ──────────────────────
+static lv_obj_t *l_sw, *l_play, *l_state, *l_url, *l_ip, *l_qr, *l_hint, *l_wifi;
 static uint32_t qr_ip;
 
 static void tick_live() {
     Settings s = host->settings();
     NetStatus n = host->net_status();
     WebStatus w = host->web_status();
-    bool on = s.webOn && n.state == NetState::CONNECTED;
+    bool want = s.webOn || s.playOn, on = want && n.state == NetState::CONNECTED;
     set_label(l_state, live_text(s, n, w));
-    lv_obj_set_style_text_color(l_state, C(on && w.viewers ? GOOD : s.webOn && !on ? AMBER : MUTED), 0);
+    lv_obj_set_style_text_color(l_state, C(on && w.viewers ? GOOD : want && !on ? AMBER : MUTED), 0);
     if (on) {
         char ip[16], b[64];
         ip_text(n.ip, ip);
@@ -641,35 +642,41 @@ static void tick_live() {
     }
     lv_obj_t *const SHOW[] = {l_url, l_ip, l_qr};
     for (lv_obj_t *o : SHOW) if (on) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
-    bool need = s.webOn && !on;
+    bool need = want && !on;
     if (need) lv_obj_remove_flag(l_wifi, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(l_wifi, LV_OBJ_FLAG_HIDDEN);
     lv_obj_set_y(l_hint, on ? 336 : need ? 280 : 170);
-    set_label(l_hint, on ? "Escanea el QR con un móvil que esté en el mismo WiFi, o escribe la dirección en su navegador."
-                         : need ? net_text(n, s) : "Actívalo para seguir la partida desde un móvil, una tableta o un ordenador del mismo WiFi. Desde ahí solo se puede mirar.");
+    set_label(l_hint, on ? (s.webOn ? "Escanea el QR con un móvil que esté en el mismo WiFi, o escribe la dirección en su navegador."
+                                      : "Para jugar, elige «En red» al empezar una partida. Desde esta dirección se entra.")
+                         : need ? net_text(n, s) : "Para un móvil, una tableta o un ordenador del mismo WiFi.\n\n«Mirar»: seguir la partida.\n«Jugar»: que alguien juegue contra quien está aquí.");
 }
 
 static void page_live() {
-    header("En directo", go_home);
+    header("En red", go_home);
     Settings s = host->settings();
     lv_obj_t *l = box(content, 20, 16, 412, 470, CARD, 30);
-    text(l, "Página web", F32, TXT, 24, 24);
-    l_sw = lv_switch_create(l);
-    lv_obj_set_pos(l_sw, 304, 20);
-    lv_obj_set_size(l_sw, 90, 48);
-    lv_obj_set_style_bg_color(l_sw, C(LINE), 0);
-    lv_obj_set_style_bg_color(l_sw, C(GREEN), LV_PART_INDICATOR | LV_STATE_CHECKED);
-    if (s.webOn) lv_obj_add_state(l_sw, LV_STATE_CHECKED);
-    lv_obj_add_event_cb(l_sw, [](lv_event_t *) {
-        Settings c = host->settings();
-        c.webOn = lv_obj_has_state(l_sw, LV_STATE_CHECKED);
-        host->apply(c);
-        tick_live();
-    }, LV_EVENT_VALUE_CHANGED, nullptr);
-    l_state = line(l, "", F28, MUTED, 24, 88, 364);
+    text(l, "Mirar", F32, TXT, 24, 24);
+    text(l, "Jugar", F32, TXT, 24, 84);
+    for (int i = 0; i < 2; i++) {
+        lv_obj_t *w = lv_switch_create(l);
+        (i ? l_play : l_sw) = w;
+        lv_obj_set_pos(w, 304, 20 + i * 60);
+        lv_obj_set_size(w, 90, 48);
+        lv_obj_set_style_bg_color(w, C(LINE), 0);
+        lv_obj_set_style_bg_color(w, C(GREEN), LV_PART_INDICATOR | LV_STATE_CHECKED);
+        if (i ? s.playOn : s.webOn) lv_obj_add_state(w, LV_STATE_CHECKED);
+        lv_obj_add_event_cb(w, [](lv_event_t *) {
+            Settings c = host->settings();
+            c.webOn = lv_obj_has_state(l_sw, LV_STATE_CHECKED);
+            c.playOn = lv_obj_has_state(l_play, LV_STATE_CHECKED);
+            host->apply(c);
+            tick_live();
+        }, LV_EVENT_VALUE_CHANGED, nullptr);
+    }
+    l_state = line(l, "", F28, MUTED, 24, 140, 364);
     bool code = s.webCode[0];
-    text(l, code ? "Código para mirar" : "Sin código", F28, TXT, 24, 176);
-    if (code) text(l, s.webCode, F48, AMBER, 24, 218);
-    else text(l, "Puede mirar cualquiera que esté en el mismo WiFi", F28, MUTED, 24, 216, 364);
+    text(l, code ? "Código para mirar" : "Sin código", F28, TXT, 24, 200);
+    if (code) text(l, s.webCode, F48, AMBER, 24, 242);
+    else text(l, "Puede mirar cualquiera que esté en el mismo WiFi", F28, MUTED, 24, 238, 364);
     lv_event_cb_t set = [](lv_event_t *) {
         pin_pad(PIN_FIRST, "Código nuevo", "Elige 4 cifras", [] { toast("Código guardado", GOOD); go(page_live); }, nullptr);
         pin_what = "código";
@@ -757,7 +764,10 @@ static char u_tag[24];
 static UpdStatus u_st;
 static bool upd_busy(const UpdStatus &u) { return u.state == UpdState::DOWNLOADING || u.state == UpdState::WRITING || u.state == UpdState::DONE; }
 
-static void do_install() { host->upd_install(u_tag); }
+static void do_install() {   // instalar apaga el WiFi: dejaría colgado al otro jugador
+    if (host->web_status().playing) toast("Hay una partida en red: acábala antes", BAD);
+    else host->upd_install(u_tag);
+}
 static void on_version(lv_event_t *e) {
     const UpdRelease &r = u_st.rel[(intptr_t)lv_event_get_user_data(e)];
     lv_strlcpy(u_tag, r.tag, sizeof u_tag);
@@ -901,6 +911,19 @@ void ui_config_open(void (*closed)()) {
     lv_screen_load(scr);
     if (pin_required(host->settings().pin)) pin_pad(PIN_CHECK, "Escribe el PIN", "Para entrar en la configuración", go_home, leave);
     else go_home();
+}
+
+NetAccess ui_config_net_access() {
+    NetAccess a;
+    Settings s = host->settings();
+    NetStatus n = host->net_status();
+    if (n.state != NetState::CONNECTED) { a.why = "Hace falta el WiFi. Se pone en Configuración, WiFi."; return a; }
+    if (!s.playOn) { a.why = "Jugar en red está apagado. Se enciende en Configuración, En red."; return a; }
+    a.ready = true;
+    snprintf(a.host, sizeof a.host, "%s.local", s.host);
+    ip_text(n.ip, a.ip);
+    lv_strlcpy(a.ssid, s.ssid, sizeof a.ssid);
+    return a;
 }
 
 bool ui_config_has_news() { return host->settings().updNotify && host->upd_status().newest[0]; }

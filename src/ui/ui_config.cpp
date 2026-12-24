@@ -763,8 +763,8 @@ static void on_version(lv_event_t *e) {
     lv_strlcpy(u_tag, r.tag, sizeof u_tag);
     char t[48];
     snprintf(t, sizeof t, "¿Instalar la %s?", r.tag);
-    ask(t, r.cmp < 0 ? "Es anterior a la que tienes. Tarda un par de minutos y las partidas se conservan. No lo apagues mientras."
-                     : "Tarda un par de minutos y las partidas se conservan. No lo apagues mientras.", "Instalar", [] { with_pin("Para instalar", do_install); }, GREEN);
+    ask(t, r.cmp < 0 ? "Es anterior a la que tienes. Tarda menos de un minuto y las partidas se conservan. No lo apagues mientras."
+                     : "Tarda menos de un minuto y las partidas se conservan. No lo apagues mientras.", "Instalar", [] { with_pin("Para instalar", do_install); }, GREEN);
 }
 
 static void fill_versions() {

@@ -27,6 +27,8 @@ Los dos se explican en [Ayudas para aprender](04-ayudas.md).
 
 Toca **¡A jugar!** y empieza la partida.
 
+Si has tocado **Nueva** sin querer en mitad de una partida, toca **Volver**, arriba a la derecha: sigue donde estaba.
+
 ## Cómo se mueve una pieza
 
 1. **Toca la pieza** que quieres mover. Se ilumina de verde.

@@ -62,6 +62,7 @@ static bool banner_shown;
 static bool hint_wait;                      // pista pedida y aún sin respuesta
 static bool wait_new;                       // partida nueva pedida: se ignoran los snapshots de la anterior (wait_game)
 static uint32_t wait_game;
+static lv_obj_t *back_btn;                  // "Volver" del diálogo de nueva partida
 static bool spin_on;                        // la CPU piensa o se busca una pista
 
 // Modo dos jugadores
@@ -684,8 +685,24 @@ static void paint_dialog() {
     }
 }
 
+// "Volver" solo aparece si hay una partida que recuperar (la persona ya ha jugado algo)
+static void layout_back_button() {
+    bool on = have_snap && snap.canUndo;
+    if (on) lv_obj_remove_flag(back_btn, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(back_btn, LV_OBJ_FLAG_HIDDEN);
+    int w = on ? 352 : 440;
+    for (int i = 0; i < 2; i++) {
+        lv_obj_set_width(mode_btn[i], w);
+        lv_obj_set_x(mode_btn[i], 38 + i * (w + 20));
+    }
+}
+static void on_back(lv_event_t *) {
+    lv_obj_add_flag(dlg_new, LV_OBJ_FLAG_HIDDEN);
+    update_buttons();
+}
+
 static void refresh_dialog() {
     paint_dialog();
+    layout_back_button();
     lv_obj_remove_flag(dlg_new, LV_OBJ_FLAG_HIDDEN);
     lv_obj_move_foreground(dlg_new);
     update_buttons();
@@ -850,6 +867,7 @@ static void build_new_dialog() {
     lv_obj_set_style_border_color(p, C(0x4A4780), 0);
     mode_btn[0] = button(p, "Contra la máquina", 0xFFB300, 38, 12, 440, 60, on_mode, (void *)0);
     mode_btn[1] = button(p, "Dos jugadores", 0x4A4780, 498, 12, 440, 60, on_mode, (void *)1);
+    back_btn = button(p, "Volver", 0x3F8CE6, 782, 12, 156, 60, on_back);
 
     // — Un jugador: mascota, color, nombre y ayudas —
     group_box(&grp_one, p);
@@ -1259,6 +1277,11 @@ static void build_promo_dialog() {
         lv_obj_set_pos(im, 62, 62);
         lv_obj_remove_flag(im, LV_OBJ_FLAG_CLICKABLE);
     }
+    button(dlg_promo, "Volver", 0x4A4780, 402, 470, 220, 64, [](lv_event_t *) {   // sin coronar: el peón sigue donde estaba
+        lv_obj_add_flag(dlg_promo, LV_OBJ_FLAG_HIDDEN);
+        select_square(-1);
+        update_buttons();
+    });
     lv_obj_add_flag(dlg_promo, LV_OBJ_FLAG_HIDDEN);
 }
 
@@ -1476,4 +1499,5 @@ void ui_game_debug_tap(const char *w) {
     else if (!strncmp(w, "key:", 4)) kb_press(w + 4);
     else if (!strncmp(w, "resign:", 7)) resign_action(atoi(w + 7));
     else if (!strcmp(w, "banner")) banner_cb(nullptr);
+    else if (!strcmp(w, "back")) on_back(nullptr);
 }

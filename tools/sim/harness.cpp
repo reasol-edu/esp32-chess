@@ -173,6 +173,10 @@ int main(int argc, char **argv) {
             else if (scene == "two_resign") { play("e2", "e4"); ui_game_debug_tap("resign:1"); run(100); ui_game_debug_tap("resign:1"); run(600); }
             else if (scene == "two_promo") { host.load("7k/8/8/8/8/8/p7/6K1 b - -", true, 1); run(300); tap("a2"); tap("a1"); }
             else if (scene == "two_capture") { host.load("rnbqkbnr/ppp2ppp/8/3pp3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq -", true, 1); run(300); play("e4", "d5"); play("d8", "d5"); }
+        } else if (scene == "back") {          // diálogo con partida en curso: aparece "Volver"
+            play("e2", "e4"); ui_game_debug_tap("new"); run(300);
+        } else if (scene == "back_click") {    // y al pulsarlo se vuelve a la misma partida
+            play("e2", "e4"); ui_game_debug_tap("new"); run(300); click(884, 50);
         } else if (scene == "stuck") { tap("a1"); run(300);
         } else if (scene == "hint_wait") {
             ui_game_debug_tap("hint"); lv_timer_handler();

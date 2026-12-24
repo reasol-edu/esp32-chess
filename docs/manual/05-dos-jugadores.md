@@ -45,6 +45,6 @@ Cada jugador tiene su botón **Rendirse**. Para que nadie lo toque sin querer, p
 
 ## Coronar
 
-Cuando un peón llega al final, el que lo ha movido ve la ventana para elegir pieza, **del lado correcto** si estáis cara a cara.
+Cuando un peón llega al final, el que lo ha movido ve la ventana para elegir pieza, **del lado correcto** si estáis cara a cara. Con **Volver** se cierra sin mover el peón.
 
 ![Coronación en el modo cara a cara: la ventana sale girada para quien juega con negras](img/two_promo.png)

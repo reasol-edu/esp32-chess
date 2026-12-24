@@ -234,6 +234,42 @@ int main(int argc, char **argv) {
     else if (scene == "cfg_net_live" || scene == "cfg_net_live_code") { cfg.s.webOn = true; if (scene != "cfg_net_live") strcpy(cfg.s.webCode, "4821"); page("live"); run(2500); }
     else if (scene == "cfg_net_live_set") { page("live"); run(200); click(220, 520); run(200); pin("77"); run(100); pin("31"); run(100); pin("7"); }
     else if (scene == "cfg_net_live_home") { cfg.s.webOn = true; page("home"); run(2500); }
+    else if (scene == "newgame_net") ui_game_debug_tap("mode:3");
+    else if (scene == "newgame_net_wifi") ui_game_debug_tap("mode:3");
+    else if (scene.rfind("cfg_net_play", 0) == 0) {
+        // Partidas en red: el invitado lo hace la escena. _black: el anfitrión lleva negras
+        auto has = [&](const char *x) { return scene.find(x) != std::string::npos; };
+        cfg.s.playOn = true; run(2000);
+        const bool black = has("_black");
+        ui_game_debug_tap("mode:3"); ui_game_debug_tap("name:0:Ana"); if (black) ui_game_debug_tap("black");
+        ui_game_debug_tap("clock"); ui_game_debug_tap("clock"); run(200);
+        if (has("_dlg")) { run(500); save(out); return 0; }
+        ui_game_debug_tap("play"); run(500);
+        if (has("_wait")) { save(out); return 0; }
+        host.ask("Luis"); run(400);
+        if (has("_join")) { save(out); return 0; }
+        click(674, 375); run(600);                                          // «¡Vale!», con el dedo
+        auto guest = [&](const char *a, const char *b) { host.order(NetSide::GUEST, NetOrder::MOVE, ce::Move{(int8_t)sq(a), (int8_t)sq(b), 0}); run(900); };
+        auto cut = [&] { host.net_s.link(host.key, false, g_now); run(500); };
+        if (black) { guest("e2", "e4"); play("e7", "e5"); guest("g1", "f3"); }
+        else { play("e2", "e4"); guest("e7", "e5"); play("g1", "f3"); }
+        if (has("_sel")) { if (!black) guest("b8", "c6"); tap(black ? "g8" : "f1"); }
+        else if (has("_theirs")) { tap("b8"); }                             // no es suya: no se selecciona
+        else if (has("_undoask")) { host.order(NetSide::GUEST, NetOrder::UNDO_ASK); run(300); }
+        else if (has("_undowait")) { ui_game_debug_tap("undo"); run(300); }
+        else if (has("_undono")) { ui_game_debug_tap("undo"); run(200); host.order(NetSide::GUEST, NetOrder::UNDO_NO); run(300); }
+        else if (has("_cutask")) { cut(); host.ask("Marta"); run(300); }
+        else if (has("_cutqr")) { cut(); ui_game_debug_tap("invite"); run(300); }
+        else if (has("_cut")) cut();
+        else if (has("_left")) { host.order(NetSide::GUEST, NetOrder::LEAVE); run(400); }
+        else if (has("_gone")) { host.order(NetSide::GUEST, NetOrder::LEAVE); run(400); ui_game_debug_tap("waitbtn"); run(400); }
+        else if (has("_win")) { host.order(NetSide::GUEST, NetOrder::RESIGN); run(600); }
+        else if (has("_lose")) { click(808, 542); run(150); click(808, 542); run(600); host.order(NetSide::GUEST, NetOrder::REMATCH); run(300); }
+        else if (has("_rematch")) { host.order(NetSide::GUEST, NetOrder::RESIGN); run(600); ui_game_debug_tap("banner"); ui_game_debug_tap(black ? "resign:1" : "resign:0"); run(300); host.order(NetSide::GUEST, NetOrder::REMATCH); run(800); }
+        else if (has("_slot")) { ui_game_debug_tap("slots"); run(100); ui_game_debug_tap("save:0"); run(300); }
+        else if (has("_load")) { ui_game_debug_tap("slots"); ui_game_debug_tap("save:0"); run(300); ui_game_debug_tap("load:0"); ui_game_debug_tap("load:0"); run(600); }
+        else if (has("_other")) { ui_game_debug_tap("mode:1"); ui_game_debug_tap("play"); run(600); }   // empezar otra cierra la de red
+    }
     else if (scene == "resume" || scene == "resume_two") {          // pregunta al encender
     } else if (scene == "resume_go" || scene == "resume_two_go") { click(674, 425); run(1500);
     } else if (scene == "resume_other") { click(350, 425); run(300);

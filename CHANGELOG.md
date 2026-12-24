@@ -9,6 +9,7 @@ y las versiones, [SemVer](https://semver.org/lang/es/).
 
 - Configuración con tarjetas (botón del engranaje en la ventana de nueva partida): WiFi, PIN, restablecer y acerca de.
 - Conexión WiFi opcional, apagada de fábrica, a través del ESP32-C6 de la placa: búsqueda de redes, IP automática o a mano y nombre mDNS (`ajedrez.local`).
+- *En directo*: página web de solo lectura para seguir la partida desde el mismo WiFi, con tablero animado, reloj, piezas comidas, lista de jugadas en español y repaso. Apagada de fábrica, con código opcional y hasta 6 espectadores.
 - PIN opcional de 4 cifras para entrar en la configuración, con espera tras 5 fallos. Encender con el dedo puesto 10 s permite borrarlo todo si se olvida.
 - Restablecer los valores de fábrica: solo los ajustes, o también partidas y nombres.
 - Guardado automático de la partida en curso tras cada turno, con el reloj incluido. Al encender se ofrece seguirla. No ocupa ninguno de los tres huecos y solo escribe en la flash si la partida ha cambiado.

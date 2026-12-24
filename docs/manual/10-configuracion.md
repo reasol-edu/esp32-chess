@@ -4,11 +4,12 @@ Este anexo es para **personas adultas**. Para jugar no hace falta configurar nad
 
 Toca el botón del **engranaje**, arriba a la derecha en la pantalla de nueva partida:
 
-![Menú de configuración con las tarjetas WiFi, PIN, Restablecer y Acerca de](img/cfg.png)
+![Menú de configuración con las tarjetas WiFi, En directo, PIN, Restablecer y Acerca de](img/cfg.png)
 
 | Tarjeta | Para qué sirve |
 |---|---|
 | **WiFi** | Conectar el aparato a la red y ponerle nombre. |
+| **En directo** | Seguir la partida desde un móvil, una tableta o un ordenador. |
 | **PIN** | Que solo tú puedas entrar en la configuración. |
 | **Restablecer** | Borrar los ajustes, o dejar el aparato como nuevo. |
 | **Acerca de** | Versión, placa, dirección MAC y memoria. |
@@ -37,6 +38,30 @@ El aparato recuerda la red y se vuelve a conectar solo.
 !!! warning "La contraseña se guarda sin cifrar"
     Quien tenga el aparato y sepa cómo podría leerla. Si te preocupa, usa una red de invitados.
 
+## En directo
+
+Con el WiFi conectado, cualquiera de la casa o de la clase puede **mirar** la partida desde el navegador de su móvil, tableta u ordenador. No hay que instalar nada, y desde ahí no se puede mover ni cambiar nada.
+
+![Pantalla En directo con el interruptor, el código, el QR y la dirección](img/cfg_net_live.png)
+
+1. Entra en **En directo** y activa **Página web**. Viene apagada.
+2. En el otro aparato, conectado **al mismo WiFi**, escanea el QR o escribe la dirección, por ejemplo `http://ajedrez.local`.
+
+![La página en un ordenador: el tablero, los jugadores y la lista de jugadas](img/web.png)
+
+- El tablero se actualiza solo con cada jugada, y también se ven las piezas comidas y el reloj.
+- Las flechas repasan las jugadas anteriores sin molestar a quien juega. **Volver al directo** lleva a la posición actual.
+- El último botón gira el tablero.
+- Pueden mirar hasta **6 personas** a la vez.
+
+**Código para mirar:** sin él, puede mirar cualquiera que esté en tu WiFi. Con **Poner un código** eliges 4 cifras y la página las pide la primera vez. Tras 5 fallos hay que esperar 1 minuto. Es distinto del PIN de la configuración.
+
+!!! warning "Piensa en quién está en la red"
+    La página enseña los nombres de los jugadores y viaja sin cifrar por tu WiFi. En una red compartida, pon un código y usa apodos. No abras el aparato a internet desde el router.
+
+!!! tip "Si `ajedrez.local` no abre"
+    Algunos móviles no entienden esos nombres: usa el QR o los números que aparecen debajo. Si tampoco va, comprueba que el móvil está en el mismo WiFi y no en una red de invitados.
+
 ## PIN
 
 Viene **desactivado**. Toca **Poner un PIN** y escribe 4 cifras dos veces. Desde entonces se pide para entrar en la configuración, no para jugar.
@@ -48,7 +73,7 @@ Tras 5 fallos seguidos hay que esperar 1 minuto, y el doble cada vez que se repi
 
 ## Restablecer
 
-- **Borrar los ajustes:** quita la red WiFi, el nombre en la red y el PIN. Las partidas siguen ahí.
+- **Borrar los ajustes:** quita la red WiFi, el nombre en la red, la página web con su código y el PIN. Las partidas siguen ahí.
 - **Borrar todo:** borra además las partidas guardadas, la que esté a medias y los nombres, y reinicia el aparato.
 
 Los dos piden confirmación, y el PIN si lo hay.

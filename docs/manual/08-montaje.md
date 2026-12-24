@@ -55,6 +55,19 @@ antiguo que el que espera Arduino 3.3.8 (2.12.3), y aun así funciona. Lo que ha
 - No se puede buscar redes y conectar a la vez: una orden cancela la otra.
 - No se llama a `WiFi.disconnect()` antes de la primera conexión, porque puede colgar el driver.
 
+## La página web
+
+`esp_http_server` en el núcleo 0, solo de lectura. La página (`web/index.html`, con las piezas dentro) ocupa 10 KB comprimida y se
+sirve en una petición con ETag. El estado llega por **SSE**: un mensaje de unos 250 bytes cuando algo cambia y un latido cada 10 s; el reloj
+avanza en el navegador. La lista de jugadas se pide una vez: cada mensaje lleva la última jugada y una huella (FNV-1a) de todas, y solo si no
+encaja se vuelve a pedir. Los envíos nunca esperan: a quien no le cabe un mensaje se le corta, y vuelve a conectarse solo.
+
+Medido en la placa: página en 17 ms, de la jugada al navegador 56 ms de mediana, unos 20 KB de RAM interna encendida y otros 10-15 KB con 6
+espectadores. El Dragón sigue pensando sus 5 s.
+
+Para tocar la página sin la placa: `make web-dev` y abre <http://127.0.0.1:8080>. Juega una partida sola con el mismo código que genera los
+mensajes en el aparato (`tools/web/dev.py` explica cómo manejarla a mano).
+
 ## Estructura
 
 ```
@@ -62,6 +75,9 @@ src/main.cpp               Arranque: pantalla DSI, táctil, LVGL, PPA y UI
 src/game_service.*         Tarea del motor (núcleo 1) y cola de órdenes
 src/game/                  Lógica de partida (GameCore), niveles, aviso de peligro, modo adaptable y formato de guardado; sin LVGL ni FreeRTOS
 src/net_service.*          Tarea de red (núcleo 0): WiFi por el ESP32-C6, mDNS y ajustes en NVS
+src/web_server.*           Página web para espectadores: rutas, eventos y código
+src/web/                   Notación en español y mensajes JSON: lógica pura
+web/index.html             La página (scripts/embed_web.py la comprime al compilar)
 src/config/                Ajustes, PIN, IP y lista de redes: lógica pura, sin LVGL ni WiFi
 src/ui/ui_config.cpp       Pantallas de configuración
 src/save_store_nvs.*       Almacén de partidas guardadas en NVS

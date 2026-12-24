@@ -46,7 +46,7 @@ public:
     NetView net();
     void clock(ClockState &c, bool &running);
 
-    bool step();                         // false si no hay nada que hacer
+    bool step();                         // false si no hay nada que hacer: quien la llama descansa
 
 private:
     struct Order { NetCmd cmd; };
@@ -59,7 +59,7 @@ private:
     void reopen();
     void listen();
     void event(char *name, char *data, size_t n);
-    void look();
+    bool look();
     bool out_of_time();
 
     uint32_t (*now_)();

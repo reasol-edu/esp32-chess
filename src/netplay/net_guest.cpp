@@ -287,14 +287,14 @@ void NetGuest::listen() {
     if (len_ >= sizeof buf_ - 1) { hang_up(); retry_ = now_() + RETRY_MS; }   // no es de los nuestros
 }
 
-// Pregunta a uno de los aparatos encontrados
-void NetGuest::look() {
+// Pregunta a uno de los aparatos encontrados. false: a ninguno le toca todavía
+bool NetGuest::look() {
     Addr a;
     {
         Guard g(mu_);
         int best = -1;
         for (int i = 0; i < nFound_; i++) if ((int32_t)(now_() - found_[i].next) >= 0 && (best < 0 || (int32_t)(found_[i].next - found_[best].next) < 0)) best = i;
-        if (best < 0) return;
+        if (best < 0) return false;
         found_[best].next = now_() + LOOK_MS;
         a.ip = found_[best].ip;
         a.port = found_[best].port;
@@ -315,6 +315,7 @@ void NetGuest::look() {
         }
         break;
     }
+    return true;
 }
 
 bool NetGuest::out_of_time() {   // a cero, el anfitrión solo espera a saber que seguimos aquí
@@ -347,12 +348,12 @@ bool NetGuest::step() {
     if (out) { hang_up(); return true; }
     if (in) { do_join(to, name); return true; }
     if (!key_[0]) {
-        if (finding_) look();
-        return finding_;
+        return finding_ && look();
     }
     if (fd_ < 0) {
-        if (view().state == GuestState::PLAYING && (int32_t)(now_() - retry_) >= 0) set(GuestState::LOST);
-        if ((int32_t)(now_() - retry_) >= 0) reopen();
+        if ((int32_t)(now_() - retry_) < 0) return false;
+        if (view().state == GuestState::PLAYING) set(GuestState::LOST);
+        reopen();
         return true;
     }
     listen();

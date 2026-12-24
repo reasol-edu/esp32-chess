@@ -143,7 +143,7 @@ NetView GameService::net() { return away() ? guest_->net() : own_net(); }
 // ── Jugar en otra pantalla ────────────────────────────────────────────────
 void GameService::guest_task() {
     if (guestTask_) return;
-    guestTask_ = xTaskCreatePinnedToCore([](void *g) { for (;;) if (!((NetGuest *)g)->step()) delay(50); }, "guest", 8192, guest_, 1, nullptr, 0) == pdPASS;
+    guestTask_ = xTaskCreatePinnedToCore([](void *g) { for (;;) delay(((NetGuest *)g)->step() ? 1 : 50); }, "guest", 8192, guest_, 1, nullptr, 0) == pdPASS;
 }
 void GameService::find_games(bool on) { if (on) guest_task(); guest_->find(on); }
 void GameService::guest_join(uint32_t ip, uint16_t port, const char *name) {

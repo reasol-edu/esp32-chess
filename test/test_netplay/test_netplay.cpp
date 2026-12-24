@@ -6,6 +6,7 @@
 #include <vector>
 #include "net_game.h"
 #include "net_clock.h"
+#include "net_guest.h"
 using namespace ce;
 
 static std::mt19937 rng(5);
@@ -255,10 +256,24 @@ void test_clock_forgives_a_cut() {
     { Ticking k(60000); k.step(5000); int l = k.left(); k.linked = false; k.step(100); TEST_ASSERT_GREATER_THAN(l, k.left()); TEST_ASSERT_LESS_OR_EQUAL(60000, k.left()); }
 }
 
+// Sin nada que preguntar, step() tiene que decirlo: si no, su tarea no descansa y el perro guardián reinicia la placa
+static uint32_t guestNow = 1000;
+void test_guest_rests_while_searching() {
+    NetGuest g([] { return guestNow; });
+    TEST_ASSERT_FALSE(g.step());
+    g.find(true);
+    for (int i = 0; i < 100; i++, guestNow += 50) TEST_ASSERT_FALSE(g.step());   // buscando, y no aparece nadie
+    g.add(0x7F000001, true, 1);                                                  // uno que no contesta
+    TEST_ASSERT_TRUE(g.step());
+    TEST_ASSERT_FALSE(g.step());                                                 // hasta que le vuelva a tocar
+    guestNow += 10000;
+    TEST_ASSERT_TRUE(g.step());
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_join_needs_the_host); RUN_TEST(test_denied_cancelled_and_forgotten); RUN_TEST(test_moves);
     RUN_TEST(test_undo_needs_agreement); RUN_TEST(test_resign_and_rematch_swaps_colours); RUN_TEST(test_undo_after_mate_cancels_rematch);
-    RUN_TEST(test_cut_and_return); RUN_TEST(test_leave); RUN_TEST(test_reopen_saved_game); RUN_TEST(test_hostile_network); RUN_TEST(test_view); RUN_TEST(test_clock_forgives_a_cut);
+    RUN_TEST(test_cut_and_return); RUN_TEST(test_leave); RUN_TEST(test_reopen_saved_game); RUN_TEST(test_hostile_network); RUN_TEST(test_view); RUN_TEST(test_clock_forgives_a_cut); RUN_TEST(test_guest_rests_while_searching);
     return UNITY_END();
 }

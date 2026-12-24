@@ -28,6 +28,7 @@ private:
     bool radio_hold(bool on) override;
     void run();
     void store(const Settings &s);
+    void read_mac();
     void radio_on();
     void radio_off();
     void connect();

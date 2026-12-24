@@ -73,6 +73,14 @@ void NetService::set_state(NetState st, NetFail f) {
     if (st != NetState::CONNECTED) st_.ip = 0;
 }
 
+// Se le pide al C6: WiFi.macAddress() da ceros hasta que el sistema procesa el arranque del WiFi
+void NetService::read_mac() {
+    uint8_t m[6] = {};
+    if (esp_wifi_get_mac(WIFI_IF_STA, m) != ESP_OK || !(m[0] | m[1] | m[2] | m[3] | m[4] | m[5])) return;
+    Lock l(mu_);
+    snprintf(st_.mac, sizeof st_.mac, "%02X:%02X:%02X:%02X:%02X:%02X", m[0], m[1], m[2], m[3], m[4], m[5]);
+}
+
 void NetService::radio_on() {
     if (!due(radioRetry_)) return;
     set_state(NetState::STARTING);
@@ -95,11 +103,10 @@ void NetService::radio_on() {
     awake_ = false;
     uint32_t a = 0, b = 0, c = 0;
     hostedGetSlaveVersion(&a, &b, &c);
-    String mac = WiFi.macAddress();
+    read_mac();
     {
         Lock l(mu_);
         snprintf(radioVer_, sizeof radioVer_, "%u.%u.%u", (unsigned)a, (unsigned)b, (unsigned)c);
-        strlcpy(st_.mac, mac.c_str(), sizeof st_.mac);
     }
     Serial.printf("[net] WiFi encendido, C6 v%s, ram_libre=%u\n", radioVer_, (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
     if (cur_.ssid[0]) connect(); else set_state(NetState::IDLE);
@@ -168,6 +175,7 @@ void NetService::step_connection() {
             st_.fail = NetFail::NONE;
         }
         rssiAt_ = 0;
+        if (!net_status().mac[0]) read_mac();
         Serial.printf("[net] conectado en %lu ms, ram_libre=%u\n", (unsigned long)(millis() - since_), (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
     } else if (!up && state == NetState::CONNECTED) {
         connect();   // se perdió la red

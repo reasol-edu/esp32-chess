@@ -3,6 +3,12 @@
 Todos los cambios relevantes del proyecto. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y las versiones, [SemVer](https://semver.org/lang/es/).
 
+## [Sin publicar]
+
+### Corregido
+
+- *Buscar partidas* reiniciaba el aparato a los pocos segundos si no había ninguna otra pantalla en la red.
+
 ## [0.4.0] - 2026-12-24
 
 ### Añadido

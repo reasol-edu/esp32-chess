@@ -18,6 +18,8 @@ def build():
             out += f'<symbol id="{c}{p}" viewBox="0 0 45 45">{body}</symbol>'
     html = open(os.path.join(ROOT, "web/index.html"), encoding="utf-8").read()
     assert html.count("<!--PIEZAS-->") == 1
+    api = re.search(r"#define NET_API_VERSION (\d+)", open(os.path.join(ROOT, "include/version.h"), encoding="utf-8").read())[1]
+    assert f"const API={api};" in html, "web/index.html habla otra versión de la API que include/version.h"
     return html.replace("<!--PIEZAS-->", out).encode()
 
 

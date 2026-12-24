@@ -59,6 +59,8 @@ struct Snapshot {
     uint32_t seq;  // se incrementa con cada cambio
 };
 
+void missing_pieces(const int8_t *board, uint8_t white[6], uint8_t black[6]);   // las comidas, por tipo
+
 class GameCore {
 public:
     GameCore();

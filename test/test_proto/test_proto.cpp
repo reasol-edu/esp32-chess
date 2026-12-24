@@ -85,6 +85,58 @@ void test_promotions_are_one_destination() {
     char b[PLAYER_MAX]; player_json(v, b, sizeof b); TEST_ASSERT_NOT_NULL(strstr(b, "\"l\":\"a7a8 a1"));
 }
 
+// La pantalla que juega en otra ve lo mismo que hay en el tablero del anfitrión, en partidas enteras al azar
+void test_remote_screen_sees_the_same() {
+    uint32_t r = 77; Snapshot s; NetView v; bool run; int promos = 0;
+    for (int g = 0; g < 40; g++) {
+        Table t; t.sit();
+        for (int k = 0; k < 160 && !t.g.over(); k++) {
+            const Snapshot &h = t.g.snap();
+            std::string j = t.player();
+            TEST_ASSERT_TRUE(parse_player(j.data(), j.size(), s, v, run));
+            TEST_ASSERT_EQUAL_MEMORY(h.board, s.board, 64); TEST_ASSERT_EQUAL(h.plies, s.plies); TEST_ASSERT_EQUAL(h.whiteToMove, s.whiteToMove); TEST_ASSERT_EQUAL(h.status, s.status);
+            TEST_ASSERT_EQUAL_MEMORY(h.missingWhite, s.missingWhite, 6); TEST_ASSERT_EQUAL_MEMORY(h.missingBlack, s.missingBlack, 6);
+            TEST_ASSERT_EQUAL(h.hasLast, s.hasLast); if (h.hasLast) TEST_ASSERT_TRUE(h.last == s.last);
+            TEST_ASSERT_TRUE(s.net && s.twoPlayer && !s.humanWhite && s.match == h.match); TEST_ASSERT_EQUAL_STRING("Ana", v.guest); TEST_ASSERT_EQUAL_STRING("Luis", v.host);
+            TEST_ASSERT_EQUAL(h.whiteToMove ? 0 : h.nLegal, s.nLegal);
+            for (int i = 0; i < s.nLegal; i++) { bool in = false; for (int x = 0; x < h.nLegal; x++) in |= h.legal[x] == s.legal[i]; TEST_ASSERT_TRUE(in); promos += s.legal[i].promo != 0; }
+            r = r * 1103515245u + 12345u;
+            ce::Move m = h.legal[(r >> 16) % h.nLegal];
+            NetCmd c; c.order = NetOrder::MOVE; c.match = h.match; c.ply = h.plies; c.move = m;   // y la orden que manda se entiende igual
+            char b[BODY_MAX]; CmdMsg back; size_t n = cmd_json(t.key, NetVerb::ORDER, c, b, sizeof b); TEST_ASSERT_TRUE(parse_cmd(b, n, back));
+            TEST_ASSERT_TRUE(back.cmd.move == m && back.cmd.match == c.match && back.cmd.ply == c.ply && !strcmp(back.key, t.key));
+            NetStep st = t.n.command(h.whiteToMove ? NetSide::HOST : NetSide::GUEST, back.cmd, h); TEST_ASSERT_TRUE(st.reply == NetReply::OK); net_apply(t.g, st, t.offer, "Luis");
+        }
+    }
+    TEST_ASSERT_GREATER_THAN(0, promos);
+}
+void test_other_side_messages() {
+    Table t; Snapshot s; NetView v; bool run; HelloMsg h; ReplyMsg r; char b[BODY_MAX];
+    t.n.open(false); std::string j = t.hello(); TEST_ASSERT_TRUE(parse_hello(j.data(), j.size(), h));
+    TEST_ASSERT_TRUE(h.api == NET_API_VERSION && h.play && h.net == 1 && h.fresh && !h.hostWhite && h.minutes == 5); TEST_ASSERT_EQUAL_STRING("Ana", h.host);
+    j = "{\"api\":99,\"play\":{}}"; TEST_ASSERT_TRUE(parse_hello(j.data(), j.size(), h)); TEST_ASSERT_EQUAL(99, h.api); TEST_ASSERT_FALSE(h.play);
+    JoinMsg m; size_t n = join_json("A\"\\é", b, sizeof b); TEST_ASSERT_TRUE(parse_join(b, n, m)); TEST_ASSERT_EQUAL_STRING("A\"\\é", m.name);
+    CmdMsg c; n = cmd_json("0123456789abcdef0123456789abcdef", NetVerb::PING, NetCmd{NetOrder::LEAVE}, b, sizeof b); TEST_ASSERT_TRUE(parse_cmd(b, n, c) && c.verb == NetVerb::PING);
+    n = cmd_json("0123456789abcdef0123456789abcdef", NetVerb::CANCEL, NetCmd{NetOrder::LEAVE}, b, sizeof b); TEST_ASSERT_TRUE(parse_cmd(b, n, c) && c.verb == NetVerb::CANCEL);
+    n = cmd_json("0123456789abcdef0123456789abcdef", NetVerb::ORDER, NetCmd{NetOrder::LEAVE}, b, sizeof b); TEST_ASSERT_TRUE(parse_cmd(b, n, c) && c.verb == NetVerb::ORDER && c.cmd.order == NetOrder::LEAVE);
+    for (int i = 0; i < 8; i++) { n = reply_json((NetReply)i, "0123456789abcdef0123456789abcdef", b, sizeof b); TEST_ASSERT_TRUE(parse_reply(b, n, r)); TEST_ASSERT_EQUAL(i, (int)r.r); TEST_ASSERT_EQUAL(32, strlen(r.key)); }
+    n = reply_api_json(b, sizeof b); TEST_ASSERT_TRUE(parse_reply(b, n, r)); TEST_ASSERT_EQUAL(NET_API_VERSION, r.api);
+    t.sit(); t.send(NetSide::HOST, NetOrder::MOVE, "f2f3"); t.send(NetSide::GUEST, NetOrder::MOVE, "e7e5");
+    auto see = [&] { std::string p = t.player(); TEST_ASSERT_TRUE(parse_player(p.data(), p.size(), s, v, run)); };
+    t.send(NetSide::GUEST, NetOrder::UNDO_ASK); see(); TEST_ASSERT_TRUE(v.undoAsker == NetSide::HOST);
+    t.send(NetSide::HOST, NetOrder::UNDO_NO); see(); TEST_ASSERT_TRUE(v.undoRefused == NetSide::HOST);
+    t.send(NetSide::HOST, NetOrder::MOVE, "g2g4"); t.send(NetSide::HOST, NetOrder::UNDO_ASK); see(); TEST_ASSERT_TRUE(v.undoAsker == NetSide::GUEST);
+    t.send(NetSide::GUEST, NetOrder::MOVE, "d8h4"); t.send(NetSide::HOST, NetOrder::REMATCH); see(); TEST_ASSERT_TRUE(s.over && s.status == ce::ST_MATE && v.rematch[1] && !v.rematch[0]);
+    // Mensajes estropeados: ninguno puede colar una casilla o un estado imposible
+    std::string good = t.player(); uint32_t q = 5;
+    for (int i = 0; i < 20000; i++) {
+        std::string x = good; for (int k = 0; k < 3; k++) { q = q * 1103515245u + 12345u; x[(q >> 8) % x.size()] = "0129-\"{}[],:azh. "[(q >> 24) % 17]; }
+        if (!parse_player(x.data(), x.size(), s, v, run)) continue;
+        for (int k = 0; k < 64; k++) TEST_ASSERT_TRUE(abs(s.board[k]) <= 6);
+        TEST_ASSERT_TRUE(s.status <= ce::ST_DRAW_50 && s.resigned >= 0 && s.resigned <= 2 && s.nLegal <= 256);
+    }
+}
+
 static bool cmd(const std::string &s, CmdMsg &m) { return parse_cmd(s.data(), s.size(), m); }
 void test_parse() {
     JoinMsg j; std::string s = "{\"api\":1,\"name\":\"  Lucía\\u0007 \",\"nuevo\":[1,2]}";
@@ -115,6 +167,6 @@ void test_who_may_ask() {
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_contract); RUN_TEST(test_pending_things); RUN_TEST(test_player_message_fits); RUN_TEST(test_promotions_are_one_destination);
-    RUN_TEST(test_parse); RUN_TEST(test_who_may_ask);
+    RUN_TEST(test_parse); RUN_TEST(test_remote_screen_sees_the_same); RUN_TEST(test_other_side_messages); RUN_TEST(test_who_may_ask);
     return UNITY_END();
 }

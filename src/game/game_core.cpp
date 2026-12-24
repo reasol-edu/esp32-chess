@@ -13,6 +13,24 @@ uint32_t GameCore::next() {  // xorshift32
     return rng_;
 }
 
+// Piezas que faltan de cada bando, por tipo
+void missing_pieces(const int8_t *b, uint8_t white[6], uint8_t black[6]) {
+    static const uint8_t init[6] = {8, 2, 2, 2, 1, 1};
+    int cw[6] = {0}, cb[6] = {0};
+    for (int i = 0; i < 64; i++) {
+        if (b[i] > 0) cw[b[i] - 1]++;
+        else if (b[i] < 0) cb[-b[i] - 1]++;
+    }
+    for (int t = 1; t < 5; t++) {  // las piezas de más vienen de peones coronados: esos peones no se han comido
+        if (cw[t] > init[t]) cw[0] += cw[t] - init[t];
+        if (cb[t] > init[t]) cb[0] += cb[t] - init[t];
+    }
+    for (int t = 0; t < 6; t++) {
+        white[t] = cw[t] < init[t] ? init[t] - cw[t] : 0;  // las promociones pueden dar más de las iniciales
+        black[t] = cb[t] < init[t] ? init[t] - cb[t] : 0;
+    }
+}
+
 void GameCore::refresh() {
     const int8_t *b = ce::board();
     memcpy(snap_.board, b, 64);
@@ -32,20 +50,7 @@ void GameCore::refresh() {
     memcpy(snap_.name2, name2_, NAME_LEN);
     snap_.prefs = prefs_;
     snap_.nLegal = snap_.over ? 0 : ce::legalMoves(snap_.legal, 256);
-    static const uint8_t init[6] = {8, 2, 2, 2, 1, 1};
-    int cw[6] = {0}, cb[6] = {0};
-    for (int i = 0; i < 64; i++) {
-        if (b[i] > 0) cw[b[i] - 1]++;
-        else if (b[i] < 0) cb[-b[i] - 1]++;
-    }
-    for (int t = 1; t < 5; t++) {  // las piezas de más vienen de peones coronados: esos peones no se han comido
-        if (cw[t] > init[t]) cw[0] += cw[t] - init[t];
-        if (cb[t] > init[t]) cb[0] += cb[t] - init[t];
-    }
-    for (int t = 0; t < 6; t++) {
-        snap_.missingWhite[t] = cw[t] < init[t] ? init[t] - cw[t] : 0;  // las promociones pueden dar más de las iniciales
-        snap_.missingBlack[t] = cb[t] < init[t] ? init[t] - cb[t] : 0;
-    }
+    missing_pieces(b, snap_.missingWhite, snap_.missingBlack);
     snap_.coach = coach_;
     snap_.adaptive = adaptive_;
     snap_.effLevel = adaptive_ ? ad_.effective(snap_.level) : snap_.level;

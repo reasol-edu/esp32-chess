@@ -29,6 +29,17 @@ enum class NetVerb : uint8_t { ORDER, CANCEL, PING };   // jugar algo, dejar de 
 struct CmdMsg { char key[NET_KEY_LEN] = ""; NetVerb verb = NetVerb::PING; NetCmd cmd; };
 bool parse_cmd(const char *body, size_t len, CmdMsg &out);
 
+// ── El otro lado: una pantalla que juega en otra ──
+struct HelloMsg { int api = 0; bool play = false, asking = false, fresh = true, hostWhite = true; int net = 0, minutes = 0; char host[NAME_LEN] = "", guest[NAME_LEN] = ""; };
+bool parse_hello(const char *body, size_t len, HelloMsg &out);          // con otra versión de la API solo se rellena `api`
+size_t join_json(const char *name, char *out, size_t cap);
+size_t cmd_json(const char *key, NetVerb verb, const NetCmd &c, char *out, size_t cap);
+struct ReplyMsg { NetReply r = NetReply::CLOSED; int api = 0; char key[NET_KEY_LEN] = ""; };   // api: la del otro, si no es la nuestra
+bool parse_reply(const char *body, size_t len, ReplyMsg &out);
+// Un player_json convertido en lo que enseña la pantalla, visto desde quien juega aquí: s.humanWhite es su color, y en `v` HOST es
+// este lado y GUEST el otro. El reloj va en s.clock. No se fía de nada: false si el mensaje no tiene sentido.
+bool parse_player(const char *body, size_t len, Snapshot &s, NetView &v, bool &clockRunning);
+
 // Contra páginas ajenas que usen el navegador de casa para mandar órdenes: el aparato solo atiende por su IP o un nombre local, y si la
 // petición dice de qué página viene, tiene que ser la suya.
 bool host_is_local(const char *host);

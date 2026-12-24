@@ -1,6 +1,7 @@
 #include "net_proto.h"
 #include <ArduinoJson.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "notation.h"
 #include "version.h"
@@ -63,11 +64,12 @@ bool parse_join(const char *body, size_t len, JoinMsg &out) {
     return true;
 }
 
-bool parse_cmd(const char *body, size_t len, CmdMsg &out) {
-    static const struct { const char *name; NetVerb verb; NetOrder order; } V[] = {
+static const struct { const char *name; NetVerb verb; NetOrder order; } VERBS[] = {
         {"move", NetVerb::ORDER, NetOrder::MOVE}, {"resign", NetVerb::ORDER, NetOrder::RESIGN}, {"undo", NetVerb::ORDER, NetOrder::UNDO_ASK},
         {"yes", NetVerb::ORDER, NetOrder::UNDO_YES}, {"no", NetVerb::ORDER, NetOrder::UNDO_NO}, {"again", NetVerb::ORDER, NetOrder::REMATCH},
         {"leave", NetVerb::ORDER, NetOrder::LEAVE}, {"cancel", NetVerb::CANCEL, NetOrder::LEAVE}, {"ping", NetVerb::PING, NetOrder::LEAVE}};
+
+bool parse_cmd(const char *body, size_t len, CmdMsg &out) {
     JsonDocument d;
     if (deserializeJson(d, body, len)) return false;
     const char *key = d["key"] | "", *what = d["do"] | "";
@@ -75,7 +77,7 @@ bool parse_cmd(const char *body, size_t len, CmdMsg &out) {
     CmdMsg c;
     memcpy(c.key, key, NET_KEY_LEN);
     bool known = false;
-    for (auto &v : V) if (!strcmp(v.name, what)) { c.verb = v.verb; c.cmd.order = v.order; known = true; }
+    for (auto &v : VERBS) if (!strcmp(v.name, what)) { c.verb = v.verb; c.cmd.order = v.order; known = true; }
     if (!known) return false;
     if (c.verb == NetVerb::ORDER && c.cmd.order != NetOrder::LEAVE) {
         if (!d["id"].is<uint32_t>() || !d["n"].is<int>()) return false;
@@ -84,6 +86,119 @@ bool parse_cmd(const char *body, size_t len, CmdMsg &out) {
         if (c.cmd.order == NetOrder::MOVE && !move_parse(d["m"] | "", c.cmd.move)) return false;
     }
     out = c;
+    return true;
+}
+
+// ── El otro lado ──────────────────────────────────────────────────────────
+bool parse_hello(const char *body, size_t len, HelloMsg &out) {
+    JsonDocument d;
+    if (deserializeJson(d, body, len) || !d["api"].is<int>()) return false;
+    out = HelloMsg();
+    out.api = d["api"];
+    if (out.api != NET_API_VERSION) return true;
+    out.play = d["play"] | 0;
+    out.asking = d["ask"] | 0;
+    out.fresh = d["new"] | 1;
+    out.hostWhite = d["hw"] | 1;
+    out.net = d["net"] | 0;
+    out.minutes = d["min"] | 0;
+    name_sanitize(out.host, d["host"] | "");
+    name_sanitize(out.guest, d["guest"] | "");
+    return true;
+}
+
+size_t join_json(const char *name, char *out, size_t cap) {
+    char n[2 * NAME_LEN];
+    json_escape(name, n);
+    return done(snprintf(out, cap, "{\"api\":%d,\"name\":\"%s\"}", NET_API_VERSION, n), cap);
+}
+
+size_t cmd_json(const char *key, NetVerb verb, const NetCmd &c, char *out, size_t cap) {
+    const char *what = "ping";
+    for (auto &v : VERBS) if (v.verb == verb && (verb != NetVerb::ORDER || v.order == c.order)) what = v.name;
+    char m[6] = "";
+    if (c.order == NetOrder::MOVE) { int n = square_name(c.move.from, m); n += square_name(c.move.to, m + n); if (c.move.promo) m[n++] = c.move.promo; m[n] = 0; }
+    return done(snprintf(out, cap, "{\"key\":\"%s\",\"do\":\"%s\",\"id\":%lu,\"n\":%d,\"m\":\"%s\"}", key, what, (unsigned long)c.match, c.ply, m), cap);
+}
+
+bool parse_reply(const char *body, size_t len, ReplyMsg &out) {
+    JsonDocument d;
+    if (deserializeJson(d, body, len)) return false;
+    const char *r = d["r"] | "", *k = d["key"] | "";
+    out = ReplyMsg();
+    if (!strcmp(r, "api")) { out.api = d["api"] | 0; return true; }
+    for (int i = 0; i < (int)(sizeof REPLY / sizeof *REPLY); i++) if (!strcmp(r, REPLY[i])) {
+        out.r = (NetReply)i;
+        if (strlen(k) == NET_KEY_LEN - 1 && strspn(k, "0123456789abcdef") == NET_KEY_LEN - 1) memcpy(out.key, k, NET_KEY_LEN);
+        return true;
+    }
+    return false;
+}
+
+static int square(const char *t) { return t[0] >= 'a' && t[0] <= 'h' && t[1] >= '1' && t[1] <= '8' ? ('8' - t[1]) * 8 + t[0] - 'a' : -1; }
+
+bool parse_player(const char *body, size_t len, Snapshot &s, NetView &v, bool &clockRunning) {
+    JsonDocument d;
+    if (deserializeJson(d, body, len) || !d["p"]["id"].is<uint32_t>()) return false;
+    memset(&s, 0, sizeof s);
+    const char *b = d["b"] | "";
+    if (strlen(b) != 64) return false;
+    for (int i = 0; i < 64; i++) {
+        static const char L[] = "PNBRQKpnbrqk";
+        const char *k = strchr(L, b[i]);
+        if (b[i] == '.') continue;
+        if (!k) return false;
+        s.board[i] = k - L < 6 ? k - L + 1 : 5 - (k - L);
+    }
+    s.game = d["g"] | 0u;
+    s.plies = d["n"] | 0;
+    s.whiteToMove = d["w"] | 0;
+    int st = d["st"] | 0;
+    if (st < 0 || st > ce::ST_DRAW_50 || s.plies < 0) return false;
+    s.status = (ce::Status)st;
+    s.over = d["over"] | 0;
+    s.resigned = d["res"] | 0;
+    s.twoPlayer = s.net = true;
+    s.match = d["p"]["id"];
+    const bool white = s.humanWhite = d["p"]["w"] | 0;
+    s.dangerSq = -1;
+    char m[6];
+    snprintf(m, sizeof m, "%s", d["m"] | "");
+    if (char *sp = strchr(m, ' ')) *sp = 0;
+    s.hasLast = move_parse(m, s.last);
+    missing_pieces(s.board, s.missingWhite, s.missingBlack);
+    name_sanitize(s.name1, d["n1"] | "");
+    name_sanitize(s.name2, d["n2"] | "");
+    s.clock.minutes = d["c"][0] | 0;
+    for (int i = 0; i < 2; i++) s.clock.left[i] = d["c"][1 + i] | 0;
+    clockRunning = d["c"][3] | 0;
+    if (s.resigned < 0 || s.resigned > 2) return false;
+    if (s.resigned && s.clock.minutes && s.clock.left[s.resigned - 1] <= 0) s.flagFell = s.resigned;
+    s.canUndo = s.plies >= (s.whiteToMove == white ? 2 : 1);
+    for (const char *t = d["p"]["l"] | ""; *t;) {
+        int from = square(t);
+        if (from < 0) return false;
+        for (t += 2; *t && *t != ' '; t += 2) {
+            int to = square(t);
+            if (to < 0) return false;
+            bool promo = abs(s.board[from]) == 1 && (to < 8 || to > 55);
+            for (const char *p = promo ? "qrbn" : "-"; *p; p++) if (s.nLegal < 256) s.legal[s.nLegal++] = {(int8_t)from, (int8_t)to, promo ? *p : (char)0};
+        }
+        if (*t == ' ') t++;
+    }
+    v = NetView();
+    v.phase = NetPhase::PLAYING;
+    v.linked = true;
+    v.fresh = false;
+    v.hostWhite = white;
+    v.minutes = s.clock.minutes;
+    memcpy(v.host, white ? s.name1 : s.name2, NAME_LEN);
+    memcpy(v.guest, white ? s.name2 : s.name1, NAME_LEN);
+    int u = d["p"]["u"] | 0, r = d["p"]["r"] | 0;
+    v.undoAsker = u == 1 ? NetSide::HOST : u == 2 ? NetSide::GUEST : NetSide::NONE;
+    v.undoRefused = u == 3 ? NetSide::HOST : NetSide::NONE;
+    v.rematch[0] = r & 1;
+    v.rematch[1] = r & 2;
     return true;
 }
 

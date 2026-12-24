@@ -390,17 +390,18 @@ static void set_clock_game(int minutes) {
 }
 
 static void clock_tick(lv_timer_t *) {
+    bool running = clock_min && s_two && have_snap && !snap.over && snap.plies > 0 && flag_fell < 0 && dialogs_closed();
     if (have_snap && !wait_new) {
         ClockState c;
         c.minutes = (uint8_t)clock_min;
         c.left[0] = clock_left[0];
         c.left[1] = clock_left[1];
-        host->set_clock(c);
+        host->set_clock(c, running);
     }
     uint32_t now = lv_tick_get();
     int32_t dt = (int32_t)(now - clock_last);
     clock_last = now;
-    if (!clock_min || !s_two || !have_snap || snap.over || snap.plies == 0 || flag_fell >= 0 || !dialogs_closed()) return;
+    if (!running) return;
     int side = snap.whiteToMove ? 0 : 1;
     clock_left[side] -= dt;
     if (clock_left[side] <= 0) {  // se acabó el tiempo: pierde ese bando

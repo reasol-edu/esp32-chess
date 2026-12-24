@@ -49,7 +49,7 @@ struct SimHost : GameHost {
     void post_delete(int s) override { core.deleteSlot(s); dirty = true; }
     void post_resume() override { core.resumeAuto(); dirty = true; }
     ClockState clock;
-    void set_clock(const ClockState &c) override { clock = c; }
+    void set_clock(const ClockState &c, bool) override { clock = c; }
     void stop_search() override {}
     bool poll(Snapshot &out) override {
         if (dirty) { dirty = false; out = core.snap(); return true; }
@@ -91,6 +91,7 @@ struct SimConfig : ConfigHost {
         return k;
     }
     void factory_reset(bool all) override { resets += all ? 100 : 1; s = Settings(); go(); }
+    WebStatus web_status() override { WebStatus w; w.up = s.webOn && n.state == NetState::CONNECTED; w.viewers = w.up ? 2 : 0; return w; }
     SysInfo sys_info() override { SysInfo i; strcpy(i.radio, "2.3.2"); strcpy(i.chip, "ESP32-P4 v3.2"); i.ramFree = 231960; i.psramFree = 29241960; i.uptime = 5000; return i; }
 };
 static SimConfig cfg;

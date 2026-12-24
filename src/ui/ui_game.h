@@ -17,7 +17,7 @@ struct GameHost {
     virtual void post_load(int slot) = 0;
     virtual void post_delete(int slot) = 0;
     virtual void post_resume() = 0;   // seguir la partida interrumpida (Snapshot::resume)
-    virtual void set_clock(const ClockState &c) = 0;  // reloj actual, para el guardado automático
+    virtual void set_clock(const ClockState &c, bool running) = 0;  // reloj actual, para el guardado automático y los espectadores
     virtual void stop_search() = 0;   // corta la búsqueda en curso; llamar DESPUÉS del post_* que la hace innecesaria
     // Copia el último snapshot publicado si es nuevo (distinto seq) y devuelve true.
     virtual bool poll(Snapshot &out) = 0;

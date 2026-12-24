@@ -7,8 +7,9 @@
 #include <freertos/semphr.h>
 #include "ui_game.h"
 #include "save_store_nvs.h"
+#include "web_server.h"
 
-class GameService : public GameHost {
+class GameService : public GameHost, public GameFeed {
 public:
     void begin();
     void post_new(const NewGameOpts &o) override;
@@ -21,9 +22,11 @@ public:
     void post_load(int slot) override;
     void post_delete(int slot) override;
     void post_resume() override;
-    void set_clock(const ClockState &c) override;
+    void set_clock(const ClockState &c, bool running) override;
     void stop_search() override { core_.stopSearch(); }
     bool poll(Snapshot &out) override;
+    bool view(uint32_t &seen, GameView &out) override;
+    void clock(ClockState &c, bool &running) override;
 
 private:
     enum Type : uint8_t { NEW, MOVE, UNDO, HINT, CONFIRM, SAVE, LOAD, DELETE_, RESIGN, RESUME };
@@ -35,6 +38,8 @@ private:
     void thinkIfNeeded();
     void autosave();
     ClockState clock_;   // último reloj que ha comunicado la UI (protegido por mu_)
+    bool clockRunning_ = false;
+    ce::Move *moves_ = nullptr;   // jugadas del último snapshot, para los espectadores (PSRAM, protegido por mu_)
     GameCore core_;
     NvsSaveStore nvs_;
     Snapshot pub_;

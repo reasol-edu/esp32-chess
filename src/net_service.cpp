@@ -13,7 +13,8 @@ static bool due(uint32_t t) { return (int32_t)(millis() - t) >= 0; }
 static IPAddress addr(uint32_t v) { return IPAddress(v >> 24, v >> 16 & 255, v >> 8 & 255, v & 255); }
 static uint32_t num(const IPAddress &a) { return (uint32_t)a[0] << 24 | a[1] << 16 | a[2] << 8 | a[3]; }
 
-void NetService::begin() {
+void NetService::begin(GameFeed *game) {
+    web_.begin(game);
     mu_ = xSemaphoreCreateMutex();
     reasons_ = xQueueCreate(8, sizeof(int));
     Preferences p;
@@ -202,7 +203,7 @@ void NetService::step_mdns() {
     bool want = net_status().state == NetState::CONNECTED;
     if (want == mdns_) return;
     if (want) {
-        if (MDNS.begin(cur_.host)) mdns_ = true;
+        if (MDNS.begin(cur_.host)) { mdns_ = true; if (cur_.webOn) MDNS.addService("http", "tcp", 80); }
     } else {
         MDNS.end();
         mdns_ = false;
@@ -232,11 +233,12 @@ void NetService::run() {
         if (save) store(s);
         bool net = strcmp(s.ssid, cur_.ssid) || strcmp(s.pass, cur_.pass) || s.ipManual != cur_.ipManual ||
                    (s.ipManual && (s.ip != cur_.ip || s.mask != cur_.mask || s.gw != cur_.gw || s.dns != cur_.dns));
-        bool host = strcmp(s.host, cur_.host);
+        bool host = strcmp(s.host, cur_.host) || s.webOn != cur_.webOn;   // también cambia lo que se anuncia
         cur_ = s;
         if (!cur_.wifiOn) {
             scanReq_ = false;
             scanSince_ = 0;
+            web_.want(false, cur_.webCode);
             if (radio_) radio_off();
             else if (net_status().state != NetState::OFF) set_state(NetState::OFF);
             radioRetry_ = millis();
@@ -255,5 +257,6 @@ void NetService::run() {
         step_connection();
         step_scan();
         step_mdns();
+        web_.want(cur_.webOn && net_status().state == NetState::CONNECTED, cur_.webCode);
     }
 }

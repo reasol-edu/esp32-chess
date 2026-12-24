@@ -4,6 +4,7 @@
 void GameService::begin() {
     q_ = xQueueCreate(8, sizeof(Cmd));
     mu_ = xSemaphoreCreateMutex();
+    moves_ = (ce::Move *)heap_caps_malloc(VIEW_MAX_PLIES * sizeof(ce::Move), MALLOC_CAP_SPIRAM);
     core_.seed(esp_random());
     core_.setStore(&nvs_);
     core_.newGameFromPrefs();  // la última elección (modo, nivel, nombres…) sobrevive al reinicio
@@ -25,9 +26,10 @@ void GameService::post_delete(int s) { Cmd c{}; c.type = DELETE_; c.slot = s; po
 
 void GameService::post_resume() { Cmd c{}; c.type = RESUME; post(c); }
 
-void GameService::set_clock(const ClockState &c) {
+void GameService::set_clock(const ClockState &c, bool running) {
     xSemaphoreTake(mu_, portMAX_DELAY);
     clock_ = c;
+    clockRunning_ = running;
     xSemaphoreGive(mu_);
 }
 
@@ -48,6 +50,7 @@ void GameService::publish() {
     core_.clearEvents();
     if (!pub_.lastOp) pub_.lastOp = op;
     if (!pub_.adaptEvent) pub_.adaptEvent = ev;
+    if (moves_) for (int i = 0; i < pub_.plies && i < VIEW_MAX_PLIES; i++) ce::historyMove(i, moves_[i]);
     pub_.seq = ++pubSeq_;
     xSemaphoreGive(mu_);
 }
@@ -62,6 +65,26 @@ bool GameService::poll(Snapshot &out) {
     }
     xSemaphoreGive(mu_);
     return changed;
+}
+
+// Para la página web: cada quien lleva su `seen`, así que no interfiere con poll()
+bool GameService::view(uint32_t &seen, GameView &out) {
+    xSemaphoreTake(mu_, portMAX_DELAY);
+    bool changed = moves_ && seen != pubSeq_;
+    if (changed) {
+        seen = pubSeq_;
+        view_from(out, pub_);
+        memcpy(out.moves, moves_, out.plies * sizeof *moves_);
+    }
+    xSemaphoreGive(mu_);
+    return changed;
+}
+
+void GameService::clock(ClockState &c, bool &running) {
+    xSemaphoreTake(mu_, portMAX_DELAY);
+    c = clock_;
+    running = clockRunning_;
+    xSemaphoreGive(mu_);
 }
 
 // Si le toca a la CPU: el snapshot anterior ya mostró "piensa..."; ahora busca y publica la jugada.

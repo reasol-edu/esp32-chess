@@ -71,7 +71,7 @@ void setup() {
 
     ppa_fx_init();
     service.begin();
-    net.begin();
+    net.begin(&service);
     ui_config_create(&net);
     ui_game_create(lv_screen_active(), &service);
     ui_config_watch_boot_hold();

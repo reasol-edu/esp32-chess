@@ -5,16 +5,18 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 #include "config_host.h"
+#include "web_server.h"
 
 class NetService : public ConfigHost {
 public:
-    void begin();
+    void begin(GameFeed *game);
     Settings settings() override;
     void apply(const Settings &s) override;
     NetStatus net_status() override;
     void net_scan() override { scanReq_ = true; }
     int net_aps(NetAp *out, int max) override;
     void factory_reset(bool everything) override { resetReq_ = everything ? 2 : 1; }
+    WebStatus web_status() override { WebStatus w; w.up = web_.up(); w.viewers = web_.viewers(); return w; }
     SysInfo sys_info() override;
 
 private:
@@ -47,5 +49,6 @@ private:
     uint32_t radioRetry_ = 0, since_ = 0, nextTry_ = 0, rssiAt_ = 0, scanSince_ = 0, scanTry_ = 0;
     int fails_ = 0;
     NetFail lastFail_ = NetFail::NONE;
+    WebServer web_;
     QueueHandle_t reasons_ = nullptr;    // motivos de desconexión, desde la tarea de eventos del WiFi
 };

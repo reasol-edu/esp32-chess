@@ -39,7 +39,7 @@ docs-serve:
 
 ## Regenera las capturas del manual con el simulador del PC (no hace falta la placa).
 screenshots:
-	@for s in start newgame newgame_two newgame_pass newgame_clock select mid capture check hint promo win danger adapt names_accents slots slots_confirm two_black two_pass two_flag two_promo resume cfg cfg_net_wifi cfg_net_live cfg_net_upd_list cfg_net_play_dlg cfg_net_play_wait cfg_net_play_join; do \
+	@for s in start newgame newgame_two newgame_pass newgame_clock select mid capture check hint promo win danger adapt names_accents slots slots_confirm two_black two_pass two_flag two_promo resume cfg cfg_net_wifi cfg_net_live cfg_net_upd_list cfg_net_play_dlg cfg_net_play_wait cfg_net_play_join cfg_net_guest_list; do \
 		tools/sim/shot.sh $$s "$(CURDIR)/docs/manual/img/$$s.png" >/dev/null || exit 1; done
 
 test:

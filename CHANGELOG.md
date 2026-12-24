@@ -3,6 +3,13 @@
 Todos los cambios relevantes del proyecto. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y las versiones, [SemVer](https://semver.org/lang/es/).
 
+## [Sin publicar]
+
+### Añadido
+
+- Jugar entre dos pantallas: *Buscar partidas* enseña las que ofrecen otros ajedreces del mismo WiFi, y se entra tocando una. Si no aparece, se puede escribir su dirección. Los dos aparatos tienen que hablar la misma versión de la API; si no, dice cuál hay que actualizar.
+- Mientras se juega en otra pantalla, las partidas, los nombres y la partida a medias de esta no se tocan.
+
 ## [0.3.0] - 2026-12-24
 
 ### Añadido

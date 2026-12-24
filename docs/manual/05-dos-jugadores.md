@@ -53,9 +53,9 @@ Cuando un peón llega al final, el que lo ha movido ve la ventana para elegir pi
 
 ## Jugar en red
 
-Tu amigo puede jugar desde **otra habitación**, con el navegador de un móvil, una tableta o un ordenador. Los dos tenéis que estar en el **mismo WiFi**. La primera vez, una persona adulta tiene que [activarlo en la configuración](10-configuracion.md#en-red).
+Tu amigo puede jugar desde **otra habitación**, con [otro ajedrez como este](#con-otro-ajedrez) o con el navegador de un móvil, una tableta o un ordenador. Los dos tenéis que estar en el **mismo WiFi**. La primera vez, una persona adulta tiene que [activarlo en la configuración](10-configuracion.md#en-red).
 
-1. Toca **En red** en la pantalla de nueva partida. Escribe tu nombre, elige color y, si queréis, reloj. Después toca **¡A jugar!**
+1. Toca **En red** en la pantalla de nueva partida. Escribe tu nombre, elige color y, si queréis, reloj. Después toca **Crear partida**.
 
     ![Pantalla para empezar una partida en red, con el nombre, el color y el reloj](img/cfg_net_play_dlg.png)
 
@@ -71,10 +71,26 @@ Tú juegas abajo. En su pantalla, tu amigo también ve sus piezas abajo: toca un
 
 ![Una partida contra alguien que juega desde un móvil](img/web_play.png)
 
+### Con otro ajedrez
+
+Uno de los dos **crea** la partida, como arriba. El otro, en su ajedrez:
+
+1. Toca **En red**, escribe su nombre y toca **Buscar partidas**.
+2. Toca la tuya en la lista y espera a que le digas **¡Vale!**
+
+![Lista de partidas de otros ajedreces, con las que se pueden jugar arriba](img/cfg_net_guest_list.png)
+
+Cada uno ve sus piezas abajo. La partida se queda guardada en el ajedrez que la ha creado. Para dejarla, toca **Salir**: tus partidas de siempre siguen ahí.
+
+!!! note "No sale en la lista"
+    Toca **Escribir la dirección** y pon los números que salen en el otro ajedrez, junto al código QR. Si pone que hay que actualizar uno de los dos, se hace en [Versiones](10-configuracion.md#versiones).
+
+### Durante la partida
+
 - **Deshacer:** se lo pides al otro, y solo se deshace si dice que sí.
 - **Rendirse:** hay que tocar dos veces, como en la mesa.
 - **Revancha:** al acabar, si los dos la queréis, empieza otra con los colores cambiados.
-- **Si se corta:** el reloj se para y se le guarda el sitio. Cuando vuelva a abrir la página, seguís donde estabais. Con **Invitar** vuelve a salir el QR.
+- **Si se corta:** el reloj se para y se le guarda el sitio. Cuando vuelva, seguís donde estabais. Con **Invitar** vuelve a salir el QR.
 - **Reloj:** aquí no se para al abrir una ventana. El otro está esperando.
 
 !!! tip "¿Seguimos mañana?"

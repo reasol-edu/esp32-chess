@@ -104,7 +104,8 @@ src/updater.*              Actualización desde GitHub
 src/update/                Versiones, lista de releases, marca del binario y certificados
 src/web_server.*           Página web para mirar o jugar: rutas, eventos y código
 src/web/                   Notación en español y mensajes JSON (net_proto.h, los de jugar en red): lógica pura
-src/netplay/               Reglas entre los dos jugadores de una partida en red: lógica pura
+src/netplay/               Partida en red: reglas entre los dos jugadores, y cliente para jugar en otra pantalla (net_guest)
+tools/net/guest.sh         Ese mismo cliente en la terminal, para probar con una sola placa
 web/index.html             La página (scripts/embed_web.py la comprime al compilar)
 src/config/                Ajustes, PIN, IP y lista de redes: lógica pura, sin LVGL ni WiFi
 src/ui/ui_config.cpp       Pantallas de configuración

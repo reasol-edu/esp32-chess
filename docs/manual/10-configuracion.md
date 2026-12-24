@@ -44,7 +44,7 @@ El aparato recuerda la red y se vuelve a conectar solo.
 Con el WiFi conectado, el navegador de un móvil, una tableta o un ordenador de la casa o de la clase sirve para dos cosas. No hay que instalar nada. Las dos vienen **apagadas** y se activan por separado:
 
 - **Mirar:** ver la partida en directo, sin poder tocar nada.
-- **Jugar:** que alguien juegue contra quien está ante la pantalla. Se explica en [Jugar en red](05-dos-jugadores.md#jugar-en-red).
+- **Jugar:** que alguien juegue contra quien está ante la pantalla. También hace falta para jugar entre dos ajedreces, en los dos. Se explica en [Jugar en red](05-dos-jugadores.md#jugar-en-red).
 
 ![Pantalla En red con los dos interruptores, el código, el QR y la dirección](img/cfg_net_live.png)
 

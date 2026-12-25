@@ -38,7 +38,22 @@ static GameService service;
 static NetService net;
 static uint8_t *fb_lvgl;
 
+static bool flipped;                 // imagen girada 180°, para montar el aparato del revés
+
+// Girada, se escribe directamente en el búfer del panel que no se está viendo; al pasárselo, el controlador lo enseña sin copiarlo.
+static void flush_flipped(const uint16_t *px) {
+    static void *fb[2];
+    static int back;
+    if (!fb[0]) esp_lcd_dpi_panel_get_frame_buffer(dsipanel->getPanelHandle(), 2, &fb[0], &fb[1]);
+    uint16_t *out = (uint16_t *)fb[back];
+    back ^= 1;
+    if (!ppa_fx_flip(px, out, SCREEN_WIDTH, SCREEN_HEIGHT))
+        for (int i = 0, n = SCREEN_WIDTH * SCREEN_HEIGHT; i < n; i++) out[n - 1 - i] = px[i];
+    esp_lcd_panel_draw_bitmap(dsipanel->getPanelHandle(), 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, out);
+}
+
 static void flush_cb(lv_display_t *d, const lv_area_t *a, uint8_t *px) {
+    if (flipped) { flush_flipped((const uint16_t *)px); lv_display_flush_ready(d); return; }   // siempre llega la pantalla entera (RENDER_MODE_FULL)
     // DMA2D copia al back-buffer DSI y hace el swap en vsync (sin tearing). Solo válido con rotation=0.
     esp_lcd_panel_draw_bitmap(dsipanel->getPanelHandle(), a->x1, a->y1, a->x2 + 1, a->y2 + 1, px);
     lv_display_flush_ready(d);
@@ -46,8 +61,23 @@ static void flush_cb(lv_display_t *d, const lv_area_t *a, uint8_t *px) {
 
 static void touch_cb(lv_indev_t *, lv_indev_data_t *data) {
     int x, y;
-    if (touch_poll(x, y)) { data->state = LV_INDEV_STATE_PRESSED; data->point.x = x; data->point.y = y; }
-    else data->state = LV_INDEV_STATE_RELEASED;
+    if (touch_poll(x, y)) {
+        data->state = LV_INDEV_STATE_PRESSED;
+        data->point.x = flipped ? SCREEN_WIDTH - 1 - x : x;
+        data->point.y = flipped ? SCREEN_HEIGHT - 1 - y : y;
+    } else data->state = LV_INDEV_STATE_RELEASED;
+}
+
+// Lo que se elige en Configuración, Pantalla y Dificultad
+static void apply_settings() {
+    static uint32_t seen;
+    static bool lit;
+    Settings s;
+    if (!net.changed(seen, s)) return;
+    service.tune(s.tuning);
+    if (s.flip != flipped) { flipped = s.flip; lv_obj_invalidate(lv_screen_active()); }
+    if (!lit) { lit = true; lv_refr_now(nullptr); }   // la luz se enciende con la imagen ya puesta
+    ledcWrite(TFT_BL, s.bright * 255 / 100);
 }
 
 static uint32_t tick_cb() { return millis(); }
@@ -57,8 +87,7 @@ void setup() {
     touch_init();
     touch_start_task();
     gfx->begin();
-    pinMode(TFT_BL, OUTPUT);
-    digitalWrite(TFT_BL, HIGH);
+    ledcAttach(TFT_BL, 10000, 8);   // apagada hasta apply_settings()
 
     lv_init();
     lv_tick_set_cb(tick_cb);
@@ -80,12 +109,14 @@ void setup() {
     ui_game_create(lv_screen_active(), &service);
     ui_online_create(&service);
     ui_config_watch_boot_hold();
+    apply_settings();
     Serial.printf("LVGL %d.%d.%d PPA=%d sprites_ppa=%d nucleo_ui=%d ram_libre=%u psram_libre=%u\n", LVGL_VERSION_MAJOR, LVGL_VERSION_MINOR, LVGL_VERSION_PATCH, (int)LV_USE_PPA, (int)ppa_fx_active(),
                   (int)xPortGetCoreID(), (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
 }
 
 void loop() {
     updater_confirm_boot();
+    apply_settings();
     lv_timer_handler();
     delay(5);
 }

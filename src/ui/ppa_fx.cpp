@@ -108,6 +108,34 @@ void ppa_fx_init() {
     }
 }
 
+bool ppa_fx_flip(const uint16_t *src, uint16_t *dst, int w, int h) {
+    static ppa_client_handle_t cli;
+    static bool failed;
+    if (failed) return false;
+    if (!cli) {
+        ppa_client_config_t cc;
+        memset(&cc, 0, sizeof cc);
+        cc.oper_type = PPA_OPERATION_SRM;
+        cc.max_pending_trans_num = 1;
+        if (ppa_register_client(&cc, &cli) != ESP_OK) { cli = nullptr; failed = true; Serial.println("[PPA] pantalla girada por software"); return false; }
+    }
+    ppa_srm_oper_config_t op;
+    memset(&op, 0, sizeof op);
+    op.in.buffer = src;
+    op.in.pic_w = op.in.block_w = w;
+    op.in.pic_h = op.in.block_h = h;
+    op.in.srm_cm = PPA_SRM_COLOR_MODE_RGB565;
+    op.out.buffer = dst;
+    op.out.buffer_size = up((size_t)w * h * 2);
+    op.out.pic_w = w;
+    op.out.pic_h = h;
+    op.out.srm_cm = PPA_SRM_COLOR_MODE_RGB565;
+    op.rotation_angle = PPA_SRM_ROTATION_ANGLE_180;
+    op.scale_x = op.scale_y = 1.0f;
+    op.mode = PPA_TRANS_MODE_BLOCKING;
+    return ppa_do_scale_rotate_mirror(cli, &op) == ESP_OK;
+}
+
 bool ppa_fx_active() { return active; }
 const lv_image_dsc_t *ppa_fx_lifted(int idx) { return active ? &lifted_dsc[idx] : nullptr; }
 const lv_image_dsc_t *ppa_fx_mini(int idx) { return active ? &mini_dsc[idx] : nullptr; }
@@ -115,6 +143,7 @@ const lv_image_dsc_t *ppa_fx_rot180(int idx) { return (active && idx >= 6 && rot
 
 #else
 void ppa_fx_init() {}
+bool ppa_fx_flip(const uint16_t *, uint16_t *, int, int) { return false; }
 bool ppa_fx_active() { return false; }
 const lv_image_dsc_t *ppa_fx_lifted(int) { return nullptr; }
 const lv_image_dsc_t *ppa_fx_mini(int) { return nullptr; }

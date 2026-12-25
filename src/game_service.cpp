@@ -271,7 +271,11 @@ void GameService::net_loaded() {
 // Si le toca a la CPU: el snapshot anterior ya mostró "piensa..."; ahora busca y publica la jugada.
 void GameService::thinkIfNeeded() {
     if (!core_.cpuMayMove()) return;  // sin aviso de peligro pendiente
-    { Lock l(mu_); if (session_.phase() != NetPhase::OFF) return; }   // se busca a alguien: si se cancela, sigue
+    {
+        Lock l(mu_);
+        if (session_.phase() != NetPhase::OFF) return;   // se busca a alguien: si se cancela, sigue
+        core_.tune(tuning_);
+    }
     uint32_t t0 = millis();
     core_.cpuMove();
     uint32_t dt = millis() - t0;

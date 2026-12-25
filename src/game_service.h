@@ -15,6 +15,7 @@ class GameService : public GameHost, public GameFeed, public OnlineHost {
 public:
     GameService();
     void begin();
+    void tune(const Tuning &t) { Lock l(mu_); tuning_ = t; }   // límites de los niveles altos: desde la siguiente jugada
     void post_new(const NewGameOpts &o) override;
     void post_human_move(const ce::Move &m) override;
     void post_undo() override;
@@ -104,6 +105,7 @@ private:
     ClockState clock_;   // copia del reloj para quien pregunte (protegida por mu_)
     bool clockRunning_ = false;
     ce::Move *moves_ = nullptr;   // jugadas del último snapshot, para los espectadores (PSRAM, protegido por mu_)
+    Tuning tuning_;               // protegido por mu_
     GameCore core_;
     NvsSaveStore nvs_;
     Snapshot pub_;

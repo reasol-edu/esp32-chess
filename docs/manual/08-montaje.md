@@ -48,12 +48,47 @@ Para grabar la placa original: `pio run -e jc1060p470_v1` y `PIO_ENV=jc1060p470_
 
 ## El WiFi
 
-El ESP32-P4 no tiene WiFi: lo pone un **ESP32-C6** de la placa por SDIO (ESP-Hosted). La placa probada lleva el firmware 2.3.2 en el C6, más
+El ESP32-P4 no tiene WiFi: lo pone un **ESP32-C6** de la placa por SDIO (ESP-Hosted). La placa probada vino con el firmware 2.3.2 en el C6, más
 antiguo que el que espera Arduino 3.3.8 (2.12.3), y aun así funciona. Lo que hay que saber:
 
-- El C6 descarta a menudo el primer intento de conexión (`ASSOC_LEAVE`). `NetService` lo repite.
+- Con la 2.3.2, el C6 descarta a menudo el primer intento de conexión (`ASSOC_LEAVE`). `NetService` lo repite.
 - No se puede buscar redes y conectar a la vez: una orden cancela la otra.
 - No se llama a `WiFi.disconnect()` antes de la primera conexión, porque puede colgar el driver.
+
+### Actualizar el C6 (peligroso)
+
+!!! danger "Puedes dejar la placa sin WiFi para siempre"
+    **No hace falta para jugar**, ni siquiera en red: el ajedrez funciona con el firmware que trae la placa. Si tu WiFi va bien, no lo hagas.
+
+    Si el C6 no arranca con el firmware nuevo, el aparato se queda **sin WiFi**: ni página web, ni partidas en red, ni actualizaciones sin cable. Para arreglarlo habría que abrirlo y grabar el C6 por sus propios contactos, y **eso no lo hemos probado**. Se podría seguir jugando sin red.
+
+**Lo que se gana.** En la placa probada, conectar al WiFi pasó de unos 7 s, con el primer intento rechazado, a menos de 2 s.
+
+**Lo que puede salir mal:**
+
+- **Un corte de luz o del cable a medias.** El firmware nuevo se escribe aparte del que está funcionando, así que el C6 debería seguir con el viejo. No lo hemos comprobado cortándolo a propósito.
+- **Que la versión nueva no arranque en tu placa.** Es el riesgo serio: no sabemos si el C6 volvería solo a la anterior. Solo se ha hecho **una vez y en una placa**, de la 2.3.2 a la 2.12.3.
+- **Usar otro fichero.** Uno de otro chip, de otra conexión o de otra versión puede dejar el C6 incomunicado. El programa solo acepta la imagen 2.12.3 que publica Espressif. No la cambies por otra, aunque se llame parecido.
+- **La placa original** (la del chip antiguo): sin probar. El programa no es para ella.
+
+**Antes de empezar:**
+
+- Mira en *Configuración › Acerca de* qué versión tiene el C6. Si ya es la 2.12.3, no hay nada que hacer.
+- La placa tiene que llevar ya el ajedrez. Termina la partida que tengas a medias.
+- Conéctala con un cable bueno, directo al ordenador, y enchufa el ordenador a la corriente para que no se duerma.
+- Necesitas PlatformIO y el entorno de Python con `esptool==5.3.dev3` (ver «La placa: revisiones»). Con el `esptool` 5.2 no funciona.
+
+**Cómo se hace:**
+
+```bash
+<venv>/bin/python tools/c6/update.py      # pide confirmación antes de tocar la placa
+```
+
+El C6 no se puede grabar por el USB, que es el del P4. Por eso el programa graba en el P4 otro temporal que le pasa el firmware, comprueba la
+versión y vuelve al ajedrez. Las partidas y los ajustes no se tocan. Tarda unos minutos, con la **pantalla apagada**: es normal. No desenchufes
+nada hasta que diga `Listo`.
+
+Si se interrumpe y la pantalla no vuelve, ejecuta `tools/c6/update.py --restaurar`, que devuelve la placa al ajedrez sin tocar el C6.
 
 ## La página web
 
@@ -144,6 +179,7 @@ src/netplay/               Partida en red: reglas entre los dos jugadores, y cli
 src/online/                Cliente para jugar por Internet: direcciones, HTTP y mensajes (srv_proto), conexión (srv_link) y estado (srv_client)
 src/ui/ui_online.cpp       Pantallas de Internet: entrar, lista de partidas, crear, código
 tools/net/guest.sh         El cliente net_guest en la terminal, para probar con una sola placa
+tools/c6/                  Actualización del firmware del ESP32-C6 (peligroso: ver «El WiFi»)
 web/index.html             La página (scripts/embed_web.py la comprime al compilar)
 src/config/                Ajustes, PIN, IP y lista de redes: lógica pura, sin LVGL ni WiFi
 src/ui/ui_config.cpp       Pantallas de configuración

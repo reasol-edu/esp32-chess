@@ -3,6 +3,12 @@
 Todos los cambios relevantes del proyecto. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y las versiones, [SemVer](https://semver.org/lang/es/).
 
+## [Sin publicar]
+
+### Añadido
+
+- `tools/c6/update.py`, para quien programa la placa: actualiza el firmware del ESP32-C6, el chip del WiFi. Es opcional y **peligroso**: el manual explica los riesgos.
+
 ## [0.6.0] - 2026-12-25
 
 ### Añadido

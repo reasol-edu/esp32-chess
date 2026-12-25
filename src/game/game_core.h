@@ -93,6 +93,7 @@ public:
     bool cpuMove(ce::Move *played = nullptr);  // calcula y juega la respuesta de la CPU
     bool undo();                        // deshace hasta devolver el turno al humano (en red, solo con undoFor)
     bool hint();                        // calcula una pista para el humano
+    void tune(const Tuning &t) { tuning_ = t; }   // vale desde la siguiente jugada de la CPU
     void stopSearch() { ce::stop(); }
     const Snapshot &snap() const { return snap_; }
     // Reloj de dos jugadores: corre para quien tiene el turno desde la primera jugada. Hay que llamar a clockTick a menudo y
@@ -120,6 +121,7 @@ private:
     void applyResult(bool humanWon, bool humanLost);
     Danger danger_;
     Adaptive ad_;
+    Tuning tuning_;
     void checkEnd();
     void refreshSlots();
     size_t encodeGame(uint8_t *buf);                  // partida actual; longitud o 0 si no se puede guardar

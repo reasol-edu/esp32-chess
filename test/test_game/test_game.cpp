@@ -71,6 +71,37 @@ void test_level_table_is_monotonic() {
     }
 }
 
+void test_tuning_changes_only_high_levels() {
+    Tuning t;
+    for (int i = 0; i < LEVEL_COUNT; i++) {   // sin tocar nada, los de siempre
+        const Level a = t.level(i), &b = level_info(i);
+        TEST_ASSERT_EQUAL(b.depth, a.depth); TEST_ASSERT_EQUAL(b.randomPct, a.randomPct); TEST_ASSERT_EQUAL(b.timeMs, a.timeMs);
+    }
+    for (LevelTune &x : t.t) x = {9, 7, 300};
+    for (int i = 0; i < TUNE_FIRST; i++) TEST_ASSERT_EQUAL(level_info(i).timeMs, t.level(i).timeMs);
+    for (int i = TUNE_FIRST; i < LEVEL_COUNT; i++) { TEST_ASSERT_EQUAL(30000, t.level(i).timeMs); TEST_ASSERT_EQUAL(9, t.level(i).depth); TEST_ASSERT_EQUAL(7, t.level(i).randomPct); }
+}
+
+static uint32_t dragon_ms(const Tuning &t) {
+    GameCore g;
+    g.tune(t);
+    g.newGame(false, LEVEL_COUNT - 1, true, false);
+    const uint32_t t0 = millis();
+    TEST_ASSERT_TRUE(g.cpuMove());
+    return millis() - t0;
+}
+void test_tuning_limits_the_search() {   // el tiempo manda en los dos sentidos
+    Tuning t;
+    t.t[TUNE_COUNT - 1].time100 = 5;
+    const uint32_t half = dragon_ms(t);
+    t.t[TUNE_COUNT - 1].time100 = 20;
+    const uint32_t two = dragon_ms(t);
+    TEST_ASSERT_UINT32_WITHIN(400, 600, half);
+    TEST_ASSERT_UINT32_WITHIN(800, 2200, two);
+    t.t[TUNE_COUNT - 1].depth = 1;
+    TEST_ASSERT_LESS_THAN(500, dragon_ms(t));
+}
+
 static const char *FEN_QG4 = "rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq -";  // Dg4?? se pierde la dama
 
 void test_danger_detects_hanging_queen() {
@@ -267,6 +298,8 @@ int main() {
     RUN_TEST(test_captured_pieces_counted);
     RUN_TEST(test_hint_is_legal);
     RUN_TEST(test_level_table_is_monotonic);
+    RUN_TEST(test_tuning_changes_only_high_levels);
+    RUN_TEST(test_tuning_limits_the_search);
     RUN_TEST(test_danger_detects_hanging_queen);
     RUN_TEST(test_danger_not_raised_for_safe_move);
     RUN_TEST(test_danger_ignores_pawn_trade);

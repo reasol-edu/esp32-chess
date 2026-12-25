@@ -241,7 +241,7 @@ bool GameCore::personMove(const ce::Move &m) {
 
 bool GameCore::cpuMove(ce::Move *played) {
     if (!cpuMayMove()) return false;
-    const Level &lv = level_info(adaptive_ ? ad_.effective(snap_.level) : snap_.level);
+    const Level lv = tuning_.level(adaptive_ ? ad_.effective(snap_.level) : snap_.level);
     ce::Move mv;
     if ((int)(next() % 100) < lv.randomPct && snap_.nLegal > 0) {
         mv = snap_.legal[next() % snap_.nLegal];

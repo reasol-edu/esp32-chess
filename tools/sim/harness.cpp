@@ -154,8 +154,11 @@ struct SimConfig : ConfigHost {
     void apply(const Settings &x) override {
         bool net = strcmp(x.ssid, s.ssid) || strcmp(x.pass, s.pass) || x.wifiOn != s.wifiOn || x.ipManual != s.ipManual;
         s = x;
+        saves++;
         if (net) go();
     }
+    int saves = 0, preview = 0;
+    void preview_bright(int pct) override { preview = pct; }
     NetStatus net_status() override {
         strcpy(n.mac, "7C:0C:5F:00:00:01");
         if (n.scanning && g_now - scanAt > 1000) { n.scanning = false; n.scanSeq++; }
@@ -295,6 +298,26 @@ int main(int argc, char **argv) {
     else if (scene == "cfg_reset_ask") { page("reset"); click(830, 460); run(300); }
     else if (scene == "cfg_lock_reset") { click(932, 50); run(300); pin("1234"); run(300); ui_config_debug_open("reset"); run(300); click(830, 220); run(300); click(700, 440); run(300); pin("1234"); run(600); printf("borrados=%d pin='%s'\n", cfg.resets, cfg.s.pin); }
     else if (scene == "cfg_about") page("about");
+    else if (scene == "cfg_screen") page("screen");
+    else if (scene == "cfg_screen_drag") {   // arrastrar el brillo: se ve en cada paso y se guarda una vez, al soltar
+        page("screen");
+        tx = 940; ty = 262;
+        for (; tx > 300; tx -= 20) run(32);
+        printf("arrastrando: prueba=%d guardado=%d veces=%d\n", cfg.preview, cfg.s.bright, cfg.saves);
+        tx = ty = -1; run(200);
+        click(916, 466); run(400);
+        printf("soltado: guardado=%d veces=%d girada=%d\n", cfg.s.bright, cfg.saves, cfg.s.flip);
+    }
+    else if (scene == "cfg_tuning") page("tuning");
+    else if (scene == "cfg_tuning_set") {   // Dragón: más tiempo hasta el tope y menos profundidad; Zorro, más despistes
+        page("tuning");
+        for (int i = 0; i < 12; i++) click(956, 218);
+        for (int i = 0; i < 3; i++) click(776, 316);
+        click(452, 414); run(400);
+        const LevelTune &d = cfg.s.tuning.t[2], &z = cfg.s.tuning.t[0];
+        printf("dragon=%d,%d,%d zorro=%d,%d,%d\n", d.time100, d.depth, d.randomPct, z.time100, z.depth, z.randomPct);
+    }
+    else if (scene == "cfg_tuning_reset") { cfg.s.tuning.t[2].time100 = 300; page("tuning"); click(848, 528); run(300); printf("de fabrica=%d\n", cfg.s.tuning == Tuning()); }
     else if (scene == "cfg_net_upd") { page("update"); run(2000); }
     else if (scene == "cfg_net_upd_list") { page("update"); run(2000); click(220, 420); run(1500); }
     else if (scene == "cfg_net_upd_ask") { page("update"); run(2000); click(220, 420); run(1500); click(900, 230); run(300); }

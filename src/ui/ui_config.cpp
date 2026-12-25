@@ -123,6 +123,8 @@ static void page_home();
 static void page_wifi();
 static void page_ip();
 static void page_live();
+static void page_screen();
+static void page_tuning();
 static void page_pin();
 static void page_reset();
 static void page_update();
@@ -371,14 +373,15 @@ static const char *upd_text(const UpdStatus &u) {
 
 static lv_obj_t *home_wifi, *home_live, *home_upd;
 static lv_obj_t *home_card(int i, const char *icon, uint32_t col, const char *title, const char *sub, void (*page)()) {
-    lv_obj_t *c = box(content, 20 + (i % 3) * 332, 16 + (i / 3) * 240, 320, 224, CARD, 30);
+    lv_obj_t *c = box(content, 20 + (i % 3) * 332, 10 + (i / 3) * 164, 320, 152, CARD, 30);
     lv_obj_set_style_border_width(c, 2, 0);
     lv_obj_set_style_border_color(c, C(LINE), 0);
     lv_obj_set_style_bg_color(c, C(0x3A3680), LV_STATE_PRESSED);
     lv_obj_add_flag(c, LV_OBJ_FLAG_CLICKABLE);
-    text(c, icon, F48, col, 24, 22);
-    text(c, title, F42, TXT, 24, 92);
-    lv_obj_t *s = line(c, sub, F28, MUTED, 24, 156, 272);
+    lv_obj_t *ic = text(c, icon, F48, col, 14, 22, 64);
+    lv_obj_set_style_text_align(ic, LV_TEXT_ALIGN_CENTER, 0);
+    text(c, title, F32, TXT, 92, 28);
+    lv_obj_t *s = line(c, sub, F28, MUTED, 24, 98, 280);
     lv_obj_add_event_cb(c, [](lv_event_t *e) { go((void (*)())lv_event_get_user_data(e)); }, LV_EVENT_CLICKED, (void *)page);
     return s;
 }
@@ -388,10 +391,14 @@ static void page_home() {
     Settings s = host->settings();
     home_wifi = home_card(0, LV_SYMBOL_WIFI, BLUE, "WiFi", "", page_wifi);
     home_live = home_card(1, LV_SYMBOL_EYE_OPEN, GREEN, "En red", "", page_live);
-    home_card(2, LV_SYMBOL_EYE_CLOSE, AMBER, "PIN", s.pin[0] ? "Activado" : "Desactivado", page_pin);
-    home_card(3, LV_SYMBOL_TRASH, RED, "Restablecer", "Valores de fábrica", page_reset);
-    home_upd = home_card(4, LV_SYMBOL_DOWNLOAD, 0x3CC8C8, "Versiones", "", page_update);
-    home_card(5, LV_SYMBOL_LIST, 0xB07CE0, "Acerca de", "Versión " APP_VERSION, page_about);
+    char b[40];
+    snprintf(b, sizeof b, s.flip ? "Al %d %%, girada" : "Brillo al %d %%", s.bright);
+    home_card(2, LV_SYMBOL_IMAGE, 0xFF8F5E, "Pantalla", b, page_screen);
+    home_card(3, LV_SYMBOL_CHARGE, AMBER, "Dificultad", s.tuning == Tuning() ? "La de fábrica" : "Ajustada", page_tuning);
+    home_card(4, LV_SYMBOL_EYE_CLOSE, 0xF27FB2, "PIN", s.pin[0] ? "Activado" : "Desactivado", page_pin);
+    home_upd = home_card(5, LV_SYMBOL_DOWNLOAD, 0x3CC8C8, "Versiones", "", page_update);
+    home_card(6, LV_SYMBOL_TRASH, RED, "Restablecer", "Valores de fábrica", page_reset);
+    home_card(7, LV_SYMBOL_LIST, 0xB07CE0, "Acerca de", "Versión " APP_VERSION, page_about);
     tick_fn = [] {
         Settings c = host->settings();
         NetStatus n = host->net_status();
@@ -709,6 +716,124 @@ static void page_live() {
     tick_fn = tick_live;
 }
 
+// ── Pantalla: brillo y giro ───────────────────────────────────────────────
+static lv_obj_t *s_bar, *s_pct, *s_flip;
+static void page_screen() {
+    header("Pantalla", go_home);
+    Settings s = host->settings();
+    lv_obj_t *c = box(content, 20, 16, 984, 226, CARD, 30);
+    text(c, "Brillo", F42, TXT, 30, 28);
+    s_pct = text(c, "", F42, AMBER, 754, 28, 200);
+    lv_label_set_text_fmt(s_pct, "%d %%", s.bright);
+    lv_obj_set_style_text_align(s_pct, LV_TEXT_ALIGN_RIGHT, 0);
+    s_bar = lv_slider_create(c);
+    lv_obj_set_pos(s_bar, 60, 136);
+    lv_obj_set_size(s_bar, 864, 32);
+    lv_obj_set_ext_click_area(s_bar, 24);
+    lv_slider_set_range(s_bar, BRIGHT_MIN, 100);
+    lv_slider_set_value(s_bar, s.bright, LV_ANIM_OFF);
+    lv_obj_set_style_bg_color(s_bar, C(LINE), 0);
+    lv_obj_set_style_bg_opa(s_bar, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(s_bar, C(AMBER), LV_PART_INDICATOR);
+    lv_obj_set_style_bg_color(s_bar, C(TXT), LV_PART_KNOB);
+    lv_obj_set_style_pad_all(s_bar, 14, LV_PART_KNOB);
+    lv_obj_add_event_cb(s_bar, [](lv_event_t *) {   // se ve al momento, pero se guarda al soltar: la flash no está para cada paso
+        const int v = lv_slider_get_value(s_bar);
+        host->preview_bright(v);
+        lv_label_set_text_fmt(s_pct, "%d %%", v);
+    }, LV_EVENT_VALUE_CHANGED, nullptr);
+    lv_event_cb_t keep = [](lv_event_t *) {
+        Settings x = host->settings();
+        x.bright = (uint8_t)lv_slider_get_value(s_bar);
+        host->apply(x);
+    };
+    lv_obj_add_event_cb(s_bar, keep, LV_EVENT_RELEASED, nullptr);
+    lv_obj_add_event_cb(s_bar, keep, LV_EVENT_PRESS_LOST, nullptr);
+
+    c = box(content, 20, 258, 984, 228, CARD, 30);
+    text(c, "Girar la imagen", F42, TXT, 30, 28);
+    text(c, "Le da media vuelta. Sirve para poner el aparato del revés, por ejemplo si el cable estorba.", F28, MUTED, 30, 96, 740);
+    s_flip = lv_switch_create(c);
+    lv_obj_set_pos(s_flip, 838, 84);
+    lv_obj_set_size(s_flip, 116, 60);
+    lv_obj_set_style_bg_color(s_flip, C(LINE), 0);
+    lv_obj_set_style_bg_color(s_flip, C(GREEN), LV_PART_INDICATOR | LV_STATE_CHECKED);
+    if (s.flip) lv_obj_add_state(s_flip, LV_STATE_CHECKED);
+    lv_obj_add_event_cb(s_flip, [](lv_event_t *) {
+        Settings x = host->settings();
+        x.flip = lv_obj_has_state(s_flip, LV_STATE_CHECKED);
+        host->apply(x);
+    }, LV_EVENT_VALUE_CHANGED, nullptr);
+}
+
+// ── Dificultad: límites de los niveles altos ──────────────────────────────
+enum { T_TIME, T_DEPTH, T_RANDOM, T_ROWS };
+static const uint16_t STEP_TIME[] = {3, 5, 8, 10, 20, 30, 50, 80, 100, 150, 200, 300, 450, TUNE_MAX_TIME};
+static const uint16_t STEP_DEPTH[] = {1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 15, TUNE_MAX_DEPTH};
+static const uint16_t STEP_RANDOM[] = {0, 3, 5, 10, 15, 20, 30, TUNE_MAX_RANDOM};
+static const struct { const uint16_t *v; int n; } STEPS[T_ROWS] = {{STEP_TIME, sizeof STEP_TIME / 2}, {STEP_DEPTH, sizeof STEP_DEPTH / 2}, {STEP_RANDOM, sizeof STEP_RANDOM / 2}};
+static lv_obj_t *t_val[T_ROWS][TUNE_COUNT], *t_btn[T_ROWS][TUNE_COUNT][2], *t_reset;
+
+static int tune_get(const LevelTune &t, int row) { return row == T_TIME ? t.time100 : row == T_DEPTH ? t.depth : t.randomPct; }
+// El valor siguiente de la lista, o el mismo si no hay más
+static int tune_step(int row, int v, bool up) {
+    const auto &s = STEPS[row];
+    if (up) { for (int i = 0; i < s.n; i++) if (s.v[i] > v) return s.v[i]; }
+    else for (int i = s.n - 1; i >= 0; i--) if (s.v[i] < v) return s.v[i];
+    return v;
+}
+static void tune_paint() {
+    const Tuning t = host->settings().tuning, factory;
+    for (int r = 0; r < T_ROWS; r++) for (int i = 0; i < TUNE_COUNT; i++) {
+        const int v = tune_get(t.t[i], r);
+        char b[24];
+        if (r == T_TIME) { if (v % 10) snprintf(b, sizeof b, "%d,%d s", v / 10, v % 10); else snprintf(b, sizeof b, "%d s", v / 10); }
+        else snprintf(b, sizeof b, r == T_DEPTH ? "%d" : "%d %%", v);
+        set_label(t_val[r][i], b);
+        lv_obj_set_style_text_color(t_val[r][i], C(v == tune_get(factory.t[i], r) ? TXT : AMBER), 0);
+        for (int up = 0; up < 2; up++) enable(t_btn[r][i][up], tune_step(r, v, up) != v);
+    }
+    enable(t_reset, !(t == factory));
+}
+static void on_tune(lv_event_t *e) {
+    const int id = (int)(intptr_t)lv_event_get_user_data(e), row = id / 10 % 10, i = id / 100;
+    Settings s = host->settings();
+    LevelTune &t = s.tuning.t[i];
+    const int v = tune_step(row, tune_get(t, row), id % 10);
+    if (row == T_TIME) t.time100 = (uint16_t)v; else if (row == T_DEPTH) t.depth = (uint8_t)v; else t.randomPct = (uint8_t)v;
+    host->apply(s);
+    tune_paint();
+}
+static void page_tuning() {
+    header("Dificultad", go_home);
+    lv_obj_t *c = box(content, 20, 10, 984, 486, CARD, 30);
+    static const char *const NAME[T_ROWS] = {"Tiempo", "Jugadas", "Despistes"}, *const SUB[T_ROWS] = {"para pensar", "que mira", "a propósito"};
+    for (int i = 0; i < TUNE_COUNT; i++) {
+        lv_obj_t *l = text(c, level_info(TUNE_FIRST + i).name, F32, TXT, 232 + i * 252, 20, 220);
+        lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+    }
+    for (int r = 0; r < T_ROWS; r++) {
+        const int y = 74 + r * 98;
+        text(c, NAME[r], F32, TXT, 28, y + 4);
+        text(c, SUB[r], F28, MUTED, 28, y + 42);
+        for (int i = 0; i < TUNE_COUNT; i++) {
+            const int x = 232 + i * 252;
+            for (int up = 0; up < 2; up++)
+                t_btn[r][i][up] = button(c, up ? LV_SYMBOL_PLUS : LV_SYMBOL_MINUS, BLUE, x + up * 158, y + 4, 62, 72, on_tune, (void *)(intptr_t)(i * 100 + r * 10 + up));
+            t_val[r][i] = text(c, "", F28, TXT, x + 62, y + 23, 96);
+            lv_obj_set_style_text_align(t_val[r][i], LV_TEXT_ALIGN_CENTER, 0);
+        }
+    }
+    text(c, "Manda lo que se acabe antes: el tiempo o las jugadas. Vale desde la siguiente jugada.", F28, MUTED, 28, 384, 620);
+    t_reset = button(c, "Los de fábrica", LINE, 700, 388, 256, 72, [](lv_event_t *) {
+        Settings s = host->settings();
+        s.tuning = Tuning();
+        host->apply(s);
+        tune_paint();
+    });
+    tune_paint();
+}
+
 // ── PIN ───────────────────────────────────────────────────────────────────
 static void page_pin() {
     header("PIN", go_home);
@@ -744,7 +869,7 @@ static void do_reset_all() {
 static void page_reset() {
     header("Restablecer", go_home);
     static const struct { const char *t, *d, *b; uint32_t col; } R[] = {
-        {"Borrar los ajustes", "Quita la red WiFi, el nombre en la red, el código para mirar y el PIN. Las partidas no se tocan.", "Borrar", 0xE8641B},
+        {"Borrar los ajustes", "Quita la red WiFi, su nombre, el código, el PIN y lo de Pantalla y Dificultad. Las partidas no se tocan.", "Borrar", 0xE8641B},
         {"Borrar todo", "Deja el aparato como nuevo: también borra las partidas guardadas y los nombres.", "Borrar todo", RED}};
     for (int i = 0; i < 2; i++) {
         lv_obj_t *c = box(content, 20, 16 + i * 240, 984, 220, CARD, 30);
@@ -961,7 +1086,7 @@ NetAccess ui_config_net_access() {
 bool ui_config_has_news() { return host->settings().updNotify && host->upd_status().newest[0]; }
 
 void ui_config_debug_open(const char *p) {
-    static const struct { const char *n; void (*f)(); } P[] = {{"home", page_home}, {"wifi", page_wifi}, {"ip", page_ip}, {"live", page_live}, {"pin", page_pin}, {"reset", page_reset}, {"update", page_update}, {"about", page_about}};
+    static const struct { const char *n; void (*f)(); } P[] = {{"home", page_home}, {"wifi", page_wifi}, {"ip", page_ip}, {"live", page_live}, {"screen", page_screen}, {"tuning", page_tuning}, {"pin", page_pin}, {"reset", page_reset}, {"update", page_update}, {"about", page_about}};
     for (auto &x : P) if (!strcmp(x.n, p)) go(x.f);
 }
 

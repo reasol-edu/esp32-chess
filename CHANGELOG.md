@@ -3,6 +3,14 @@
 Todos los cambios relevantes del proyecto. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y las versiones, [SemVer](https://semver.org/lang/es/).
 
+## [0.5.0] - 2026-12-25
+
+### Añadido
+
+- *Por Internet*: jugar con alguien que está en otra ciudad, a través de un servidor [edu-chess](https://github.com/reasol-edu/edu-chess). El rival puede usar otro ajedrez como este o un navegador. Se puede crear una partida, entrar en la de otro, usar un código para jugar con alguien concreto, mirar las que lo permitan y seguir otro día las que se queden a medias.
+- Se entra como invitado, con solo un nombre, o con una cuenta del servidor, que se vincula con un QR sin escribir la contraseña en el aparato.
+- La conexión va cifrada y se comprueba el certificado del servidor. Sin cifrar solo se permite dentro de la red de casa o de clase.
+
 ## [0.4.1] - 2026-12-24
 
 ### Corregido

@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <strong>v0.4.1</strong> &nbsp;·&nbsp;
+  <strong>v0.5.0</strong> &nbsp;·&nbsp;
   <a href="https://reasol-edu.github.io/esp32-chess/">Manual</a> &nbsp;·&nbsp;
   <a href="CHANGELOG.md">Cambios</a> &nbsp;·&nbsp;
   <a href="LICENSE-engine-GPLv3">GPL v3</a>
@@ -43,6 +43,7 @@ conexión a internet. Usa **LVGL 9.6** con la unidad de dibujo **PPA** del ESP32
 - **Nombres** opcionales con teclado en pantalla (con ñ y tildes), que solo se guardan en el propio aparato.
 - **Configuración** con PIN opcional, WiFi y nombre en la red (`ajedrez.local`), y vuelta a los valores de fábrica.
 - **En red**: jugar contra alguien que usa otro ajedrez como este, o el navegador de su móvil u ordenador, en el mismo WiFi, o dejar que otros miren la partida, con código opcional.
+- **Por Internet**: jugar a distancia, crear partidas, mirar otras y seguirlas otro día, en un servidor [edu-chess](https://github.com/reasol-edu/edu-chess).
 - **Actualizaciones** desde GitHub sin cables, comprobadas antes de instalar y siempre a petición.
 - **Guardar y cargar** partidas en 3 huecos, y **guardado automático**: al volver a encender se puede seguir la partida a medias.
 - Muy visual: tablero de madera, piezas animadas, mascota que reacciona y confeti al ganar.
@@ -76,7 +77,8 @@ PlatformIO no suele estar en el `PATH`: `~/.platformio/penv/bin/pio`.
 pio run -e jc1060p470                         # compila (con PPA)
 ESPTOOL=<venv>/bin/esptool tools/flash.sh     # graba la placa (hace falta esptool 5.3.dev3)
 pio run -e jc1060p470_v1                      # placa original (chip ES y panel antiguo); sin probar
-pio test -e native                            # 124 tests del motor y de la lógica de partida, en el PC
+pio test -e native                            # 133 tests del motor y de la lógica de partida, en el PC
+tools/online/play.sh ../edu-chess             # juego por Internet contra un servidor edu-chess de verdad (necesita Go)
 tools/sim/shot.sh mid                         # captura de la interfaz sin placa
 ```
 
@@ -92,7 +94,8 @@ están en el [anexo técnico](docs/manual/08-montaje.md).
 
 Probado en la placa JC1060P470 (ESP32-P4 rev v3.2, panel V2): arranca, el PPA funciona (24 sprites con SRM en ~19 ms) y el táctil
 responde. Los niveles se han ajustado con medidas reales. Jugar en red está probado entre la placa y un ordenador, como navegador y como
-pantalla invitada, pero todavía no entre dos placas. Pendiente: comparar rendimiento con y sin PPA y sonido.
+pantalla invitada, y jugar por Internet, entre la placa y un servidor edu-chess con HTTPS; ninguna de las dos cosas, todavía, entre dos
+placas. Pendiente: comparar rendimiento con y sin PPA y sonido.
 Ver el [registro de cambios](CHANGELOG.md).
 
 ## Licencia y créditos

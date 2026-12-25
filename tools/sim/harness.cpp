@@ -325,6 +325,7 @@ int main(int argc, char **argv) {
             if (has("_held")) { tx = 600; ty = 560; run(100); for (int i = 0; i < 12; i++) { ty -= 40; run(32); } tx = ty = -1; run(1500); }
             save(out); return 0;
         }
+        if (has("_server")) { click(170, 458); run(600); save(out); return 0; }
         if (has("_new")) { click(170, 150); run(400); if (has("_new2")) { click(840, 143); run(100); click(560, 400); run(100); click(840, 525); run(100); printf("%s\n", web.did.c_str()); } save(out); return 0; }
         if (has("_code")) { click(170, 250); run(400); for (const char *k = has("_code2") ? "k7m4xq" : "k7m"; *k; k++) { char b[8] = "key:"; b[4] = *k; b[5] = 0; ui_online_debug(b); } if (has("_code2")) { click(512, 565); run(100); printf("%s\n", web.did.c_str()); } run(300); save(out); return 0; }
         if (has("_wait")) { web.v.state = SrvState::WAITING; web.v.minutes = 10; if (has("_wait2")) strcpy(web.v.code, "k7m4xq"); run(400); save(out); return 0; }

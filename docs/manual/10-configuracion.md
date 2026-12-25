@@ -78,6 +78,33 @@ Para jugar entre dos ajedreces, activa **Jugar** en los dos. Si apagas **Jugar**
 !!! tip "Si `ajedrez.local` no abre"
     Algunos móviles no entienden esos nombres: usa el QR o los números que aparecen debajo. Si tampoco va, comprueba que el móvil está en el mismo WiFi y no en una red de invitados.
 
+## Jugar por Internet
+
+El aparato puede jugar en un servidor [edu-chess](https://reasol-edu.github.io/edu-chess/), un programa libre que se instala en un ordenador del centro, en casa o en un alojamiento. No hay ninguno puesto de fábrica, y sin él el aparato no se conecta a ningún sitio para jugar. No hace falta activar **Jugar** en *En red*.
+
+1. Con el WiFi conectado, toca **En red** en la pantalla de nueva partida y luego **Por Internet**.
+2. Toca **Poner la dirección** y escríbela, por ejemplo `ajedrez.example.org`. Si hay PIN, lo pide.
+3. Vuelve atrás. Si todo va bien, sale la pantalla para entrar.
+
+![Pantalla Servidor con la dirección puesta y los botones Cambiar y Quitar](img/cfg_net_web_server.png)
+
+Para cambiarla después, toca **Servidor** en la lista de partidas.
+
+- **Con dominio**, la conexión va siempre cifrada y se comprueba el certificado.
+- **Con números**, como `192.168.1.20`, se conecta sin cifrar al puerto 8080. Solo se permite dentro de tu red.
+
+**Vincular una cuenta:** en *Con mi cuenta* sale un código que caduca a los pocos minutos. Escanea el QR, o entra en la web del servidor con tu usuario y escríbelo en **Mi cuenta**. Desde ahí también se desvincula el aparato, por ejemplo si se pierde.
+
+!!! warning "Un aparato compartido"
+    Quien coja el aparato jugará con la cuenta vinculada. En clase es mejor entrar como invitado, o tocar **Salir de la cuenta** al terminar.
+
+| Si pone… | Qué hacer |
+|---|---|
+| El servidor no contesta | Revisar la dirección, y que el servidor esté encendido. |
+| Su certificado no es válido | No es de fiar, o quien lo lleva tiene que [renovar el certificado](https://reasol-edu.github.io/edu-chess/07-internet.html). |
+| Hay otra cosa, no un servidor de ajedrez | La dirección es de otra web. |
+| Hay que actualizar este aparato | Hacerlo en [Versiones](#versiones). |
+
 ## PIN
 
 Viene **desactivado**. Toca **Poner un PIN** y escribe 4 cifras dos veces. Desde entonces se pide para entrar en la configuración, no para jugar.
@@ -111,7 +138,7 @@ Las partidas, los nombres y los ajustes se conservan.
 
 ## Restablecer
 
-- **Borrar los ajustes:** quita la red WiFi, el nombre en la red, los permisos de En red con su código y el PIN. Las partidas siguen ahí.
+- **Borrar los ajustes:** quita la red WiFi, el nombre en la red, los permisos de En red con su código, el servidor de Internet con la cuenta vinculada y el PIN. Las partidas siguen ahí.
 - **Borrar todo:** borra además las partidas guardadas, la que esté a medias y los nombres, y reinicia el aparato.
 
 Los dos piden confirmación, y el PIN si lo hay.

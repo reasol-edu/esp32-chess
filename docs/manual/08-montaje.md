@@ -86,6 +86,26 @@ pasa llega por SSE y las órdenes van por POST. Quien entra recibe una clave que
 Para probar con una sola placa, `tools/net/guest.sh` hace de pantalla invitada en la terminal, y `tools/web/dev.py --host 0.0.0.0` hace de
 anfitrión para otros aparatos de la red.
 
+## Jugar por Internet
+
+`SrvClient` (`src/online/`) habla con un servidor [edu-chess](https://github.com/reasol-edu/edu-chess), que es quien manda en la partida. Usa la
+misma interfaz que `NetGuest`, así que la pantalla de juego apenas distingue una de otra.
+
+- **Dos conexiones:** una se queda abierta y trae los cambios (SSE); la otra se reutiliza para las órdenes, porque abrir una cifrada cuesta más
+  de medio segundo. Cada orden dice sobre qué posición actúa, y repetirla no hace daño.
+- **Versión:** `SRV_API` tiene que coincidir con la del servidor. No tiene relación con `NET_API_VERSION`.
+- **Certificados:** se comprueban con las raíces de Mozilla que trae ESP-IDF. Sin cifrar solo se admiten direcciones de red local.
+- **La memoria del cifrado va a la PSRAM**, con `-Wl,--wrap=esp_mbedtls_mem_calloc`. En la interna no caben dos conexiones y el WiFi: la placa se
+  reinicia.
+- **La tarea va en el núcleo 1.** En el 0, abrir una conexión congela la pantalla casi 2 s.
+- **La dirección y la clave** se guardan en su propio espacio de la NVS (`srv`), que las versiones anteriores no miran: por eso no sube
+  `DATA_MODEL_VERSION`.
+
+Medido en la placa, con HTTPS en la red local: 0,15 s de media por jugada, unos 35 KB de memoria interna (16 son la pila de la tarea), y menos de 3 s para volver tras
+reiniciarse el servidor.
+
+Para probarlo sin placa, `tools/online/play.sh <carpeta de edu-chess>` arranca un servidor y juega contra él con este mismo cliente.
+
 ## Las actualizaciones
 
 `Updater` consulta las releases de GitHub solo cuando se le pide (o una vez al día con *Avisarme*). Antes de tocar la flash descarga la imagen
@@ -121,7 +141,9 @@ src/update/                Versiones, lista de releases, marca del binario y cer
 src/web_server.*           Página web para mirar o jugar: rutas, eventos y código
 src/web/                   Notación en español y mensajes JSON (net_proto.h, los de jugar en red): lógica pura
 src/netplay/               Partida en red: reglas entre los dos jugadores, y cliente para jugar en otra pantalla (net_guest)
-tools/net/guest.sh         Ese mismo cliente en la terminal, para probar con una sola placa
+src/online/                Cliente para jugar por Internet: direcciones, HTTP y mensajes (srv_proto), conexión (srv_link) y estado (srv_client)
+src/ui/ui_online.cpp       Pantallas de Internet: entrar, lista de partidas, crear, código
+tools/net/guest.sh         El cliente net_guest en la terminal, para probar con una sola placa
 web/index.html             La página (scripts/embed_web.py la comprime al compilar)
 src/config/                Ajustes, PIN, IP y lista de redes: lógica pura, sin LVGL ni WiFi
 src/ui/ui_config.cpp       Pantallas de configuración

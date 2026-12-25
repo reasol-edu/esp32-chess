@@ -40,8 +40,9 @@ Notas:
 
 ## Datos personales
 
-- El aparato **no recoge datos personales** ni los envía a ningún sitio. Solo se conecta a una red si una persona adulta activa el [WiFi](10-configuracion.md). Con [En red](10-configuracion.md#en-red), que también viene apagado, la partida y los nombres se pueden ver desde esa misma red, y quien está ante la pantalla decide quién juega. Solo sale a internet para [buscar versiones](10-configuracion.md#versiones), si alguien lo pide o activa el aviso.
+- El aparato **no recoge datos personales** ni los envía a ningún sitio mientras no se juegue por Internet. Solo se conecta a una red si una persona adulta activa el [WiFi](10-configuracion.md). Con [En red](10-configuracion.md#en-red), que también viene apagado, la partida y los nombres se pueden ver desde esa misma red, y quien está ante la pantalla decide quién juega. Solo sale a internet para jugar en un servidor, si se ha puesto uno, y para [buscar versiones](10-configuracion.md#versiones), si alguien lo pide o activa el aviso.
 - Los **nombres** son opcionales (hasta 10 caracteres). Se guardan **solo** en la memoria interna del aparato (NVS) y dentro de las partidas guardadas. Para borrarlos: dejar el nombre vacío y empezar una partida nueva, y borrar las partidas guardadas desde *Partidas › Borrar*. Para borrarlo todo de una vez: *Configuración › Restablecer › Borrar todo*.
+- **Jugar por Internet es la excepción.** Si alguien pone la [dirección de un servidor](10-configuracion.md#jugar-por-internet) y entra en él, ese servidor recibe el nombre y las jugadas, y los demás que estén allí ven el nombre. Qué guarda y durante cuánto depende de quien lo lleva: está en [su manual](https://reasol-edu.github.io/edu-chess/09-datos.html). No hay chat ni mensajes. Con un PIN, solo un adulto puede poner o cambiar la dirección.
 - Conviene recordar a los niños que **no hace falta usar el nombre real**: un apodo vale igual.
 - No hay publicidad, compras ni enlaces externos.
 

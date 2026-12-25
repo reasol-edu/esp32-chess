@@ -1,6 +1,6 @@
 # Jugar con un amigo
 
-Podéis jugar los dos en el mismo aparato, o [cada uno en su sitio](#jugar-en-red).
+Podéis jugar los dos en el mismo aparato, cada uno en [una habitación](#jugar-en-red) o cada uno en [una ciudad](#jugar-por-internet).
 
 Toca **Dos jugadores** en la pantalla de nueva partida. Los dos juegan en el mismo aparato, sin máquina.
 
@@ -113,3 +113,37 @@ Cada uno ve sus piezas abajo. La partida se queda guardada en el ajedrez que la 
 
 !!! note "No se abre la página"
     En algunos colegios y en las redes de invitados, los aparatos no se ven entre sí. Prueba con otra red WiFi.
+
+## Jugar por Internet
+
+Para jugar con alguien que está lejos hace falta un **servidor**: un programa que os junta y guarda las partidas. Lo pone en marcha una persona adulta, y la primera vez hay que [escribir su dirección](10-configuracion.md#jugar-por-internet).
+
+Toca **En red** y luego **Por Internet**. Puedes entrar de dos maneras:
+
+![Dos tarjetas: Con mi cuenta y Como invitado](img/cfg_net_web_gate.png)
+
+- **Como invitado:** toca **Jugar**. Te verán con el nombre que hayas puesto en la pantalla anterior.
+- **Con mi cuenta:** si tienes usuario en ese servidor, toca **Entrar** y escanea el QR con el móvil. El aparato se acuerda para la próxima vez.
+
+### Buscar con quién jugar
+
+![La lista: mis partidas, las que buscan rival y las que están en curso, con los botones Crear partida y Con un código](img/cfg_net_web_lobby.png)
+
+- **Jugar** en una partida de la lista, y empezáis.
+- **Crear partida**, elegir color y reloj, y esperar a que entre alguien.
+- **Con un código**, si alguien te ha dado el suyo. Para dar tú uno, crea la partida y en *Puede jugar* elige **Con código**.
+- **Mirar** la partida de otros, si ellos quieren. Al crear la tuya, tú decides quién puede mirarla.
+
+![Crear una partida: color, reloj, quién puede mirar y quién puede jugar](img/cfg_net_web_new.png)
+
+### Mientras jugáis
+
+![Una partida por Internet, con los botones Deshacer, Tablas y Salir](img/cfg_net_web_game.png)
+
+Es como [jugar en red](#durante-la-partida), con tres cosas distintas:
+
+- **Tablas:** le propones dejarlo en empate, y el otro contesta.
+- **Salir:** la partida no se pierde. Se queda en *Mis partidas* y podéis seguir otro día.
+- **Si el otro no vuelve:** cuando lleva muchos días fuera, sale el botón **Darla por ganada**. Cuántos días lo decide quien lleva el servidor.
+
+Tus partidas guardadas en el aparato no se tocan.

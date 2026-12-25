@@ -9,6 +9,7 @@ Este es un **ajedrez con pantalla táctil** hecho para que lo pasen bien los peq
 - **Jugar contra la máquina.** Elige entre seis animales: desde el Pollito, que acaba de aprender, hasta el Dragón, que es el maestro.
 - **Jugar con un amigo** o con tu familia, con el aparato en medio de la mesa.
 - **Jugar en red** con alguien que está en otra habitación, desde otro ajedrez como este o desde un móvil.
+- **Jugar por Internet** con alguien que está en otra ciudad.
 - **Pedir ayuda** cuando no sepas qué mover y **deshacer** si te equivocas.
 - **Guardar tu partida** y seguir otro día.
 

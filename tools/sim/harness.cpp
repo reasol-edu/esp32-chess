@@ -7,6 +7,7 @@
 #include "version.h"
 #include "ui_game.h"
 #include "ui_config.h"
+#include "ui_online.h"
 #include "ppa_fx.h"
 
 // ── Stubs del PPA (el simulador escala por software) ──
@@ -64,10 +65,19 @@ struct SimHost : GameHost {
     void net_order(NetOrder o) override { order(gv.board ? NetSide::GUEST : NetSide::HOST, o); }
     NetView net() override {
         static Snapshot s; NetView v;
-        if (gv.board && remote(s, v)) { v.linked = gv.state == GuestState::PLAYING; if (gv.state == GuestState::ENDED) v.phase = NetPhase::OFF; return v; }
+        if (gv.board && remote(s, v)) {
+            v.linked = gv.state == GuestState::PLAYING;
+            if (gv.state == GuestState::ENDED) v.phase = NetPhase::OFF;
+            if (web.online) {   // la misma partida, como si viniera del servidor
+                v.online = true; v.watching = web.watching; v.rivalHere = web.rivalHere; v.held = web.held; v.canClaim = web.canClaim;
+                v.canDraw = web.canDraw; v.drawAsker = web.drawAsker; v.drawRefused = web.drawRefused; v.ending = web.ending;
+            }
+            return v;
+        }
         return net_view(net_s, offer, core.snap()); }
     // Jugar en otra pantalla: la partida la lleva `core` como si fuera la del otro, y la UI ve lo que llegaría por la red
     GuestView gv;
+    NetView web;                            // lo que añade el servidor de Internet
     std::vector<FoundGame> games;
     void find_games(bool) override {}
     int found_games(FoundGame *o, int max) override { int n = 0; for (auto &g : games) if (n < max) o[n++] = g; return n; }
@@ -96,6 +106,42 @@ struct SimHost : GameHost {
     }
 };
 static SimHost host;
+
+// Servidor de Internet de mentira: la escena pone lo que contesta
+struct SimOnline : OnlineHost {
+    std::string addr;
+    SrvView v;
+    SrvList l;
+    uint32_t seq = 1;
+    std::string did;                        // lo último que se ha pedido
+    void address(char out[SRV_ADDR_LEN]) override { snprintf(out, SRV_ADDR_LEN, "%s", addr.c_str()); }
+    AddrError set_address(const char *t) override {
+        SrvAddr a; char b[SRV_ADDR_LEN] = "";
+        AddrError e = srv_addr_parse(t, a);
+        if (e == AddrError::OK) srv_addr_text(a, b); else if (e != AddrError::EMPTY) return e;
+        addr = b; v.addr = a;
+        return AddrError::OK;
+    }
+    void online(bool on) override { did = on ? "online" : "offline"; }
+    SrvView online_view() override { return v; }
+    bool online_list(uint32_t &seen, SrvList &out) override { if (seen == seq) return false; seen = seq; out = l; return true; }
+    void enter_guest(const char *n) override { did = std::string("guest ") + n; }
+    void pair() override { did = "pair"; }
+    void back() override { did = "back"; v.state = SrvState::LOBBY; }
+    void logout() override { did = "logout"; }
+    void create(const SrvNew &o) override { char b[100]; srv_new_json(o, b, sizeof b); did = std::string("create ") + b; }
+    void join(const char *id) override { did = std::string("join ") + id; }
+    void join_code(const char *c) override { did = std::string("code ") + c; }
+    void open_game(const char *id) override { did = std::string("open ") + id; }
+    void fill() {
+        const char *t = R"({"mine":[{"id":"m1","ph":1,"rival":"Hugo","color":0,"min":0,"n":14,"turn":true,"here":false}],
+          "open":[{"id":"o1","ph":0,"rival":"Marta","color":1,"min":10},{"id":"o2","ph":0,"rival":"Leo","guest":true,"color":-1,"min":0}],
+          "live":[{"id":"l1","ph":1,"names":["Nora","Iker"],"see":true,"min":5,"n":23},{"id":"l2","ph":1,"names":["Vega","Unai"],"see":false,"min":0,"n":8}],
+          "held":[{"id":"h1","ph":1,"names":["Sara","Dani"],"see":true,"min":0,"n":31}]})";
+        srv_parse_list(t, strlen(t), l); seq++;
+    }
+};
+static SimOnline web;
 
 // Red de mentira: buscar tarda 1 s, conectar 1,5 s y la contraseña buena es «ajedrez123»
 struct SimConfig : ConfigHost {
@@ -213,6 +259,7 @@ int main(int argc, char **argv) {
     if (scene.rfind("cfg_lock", 0) == 0) strcpy(cfg.s.pin, "1234");
     if (scene.rfind("hold", 0) == 0) { tx = 674; ty = 425; }   // dedo puesto al encender
     ui_game_create(scr, &host);
+    ui_online_create(&web);
     ui_config_watch_boot_hold();
     run(300);
 
@@ -259,6 +306,43 @@ int main(int argc, char **argv) {
     else if (scene == "cfg_net_live" || scene == "cfg_net_live_code") { cfg.s.webOn = true; if (scene != "cfg_net_live") strcpy(cfg.s.webCode, "4821"); page("live"); run(2500); }
     else if (scene == "cfg_net_live_set") { page("live"); run(200); click(220, 520); run(200); pin("77"); run(100); pin("31"); run(100); pin("7"); }
     else if (scene == "cfg_net_live_home") { cfg.s.webOn = true; page("home"); run(2500); }
+    else if (scene.rfind("cfg_net_web", 0) == 0) {
+        auto has = [&](const char *x) { return scene.find(x) != std::string::npos; };
+        run(2000);
+        ui_game_debug_tap("mode:3"); ui_game_debug_tap("name:0:Ana"); run(200);
+        if (!has("_noaddr")) web.set_address("ajedrez.example.org");
+        strcpy(web.v.server, "Ajedrez del cole"); web.v.guests = true; web.v.state = SrvState::GATE;
+        if (has("_dlg")) { save(out); return 0; }
+        click(500, 500); run(400);                                          // «Por Internet»
+        if (has("_noaddr")) { if (has("_noaddr2")) { click(512, 430); run(400); click(230, 510); run(400); } save(out); return 0; }
+        if (has("_gate")) { if (has("_gate2")) { click(750, 460); run(100); printf("%s\n", web.did.c_str()); } save(out); return 0; }
+        if (has("_pair")) { web.v.state = SrvState::PAIRING; strcpy(web.v.code, "k7m4xq"); run(400); save(out); return 0; }
+        if (has("_fail")) { web.v.state = SrvState::FAILED; web.v.fail = SrvFail::CERT; run(400); save(out); return 0; }
+        web.v.state = SrvState::LOBBY; strcpy(web.v.name, "Ana"); if (!has("_none")) web.fill(); run(400);
+        if (has("_lobby")) {
+            if (has("_toast")) { web.v.fail = SrvFail::TAKEN; web.v.failSeq++; run(400); }
+            if (has("_join")) { click(890, 330); run(100); printf("%s\n", web.did.c_str()); }
+            if (has("_held")) { tx = 600; ty = 560; run(100); for (int i = 0; i < 12; i++) { ty -= 40; run(32); } tx = ty = -1; run(1500); }
+            save(out); return 0;
+        }
+        if (has("_new")) { click(170, 150); run(400); if (has("_new2")) { click(840, 143); run(100); click(560, 400); run(100); click(840, 525); run(100); printf("%s\n", web.did.c_str()); } save(out); return 0; }
+        if (has("_code")) { click(170, 250); run(400); for (const char *k = has("_code2") ? "k7m4xq" : "k7m"; *k; k++) { char b[8] = "key:"; b[4] = *k; b[5] = 0; ui_online_debug(b); } if (has("_code2")) { click(512, 565); run(100); printf("%s\n", web.did.c_str()); } run(300); save(out); return 0; }
+        if (has("_wait")) { web.v.state = SrvState::WAITING; web.v.minutes = 10; if (has("_wait2")) strcpy(web.v.code, "k7m4xq"); run(400); save(out); return 0; }
+        // La partida
+        web.v.state = SrvState::GAME;
+        host.web.online = host.web.canDraw = true;
+        strcpy(host.offer.name1, "Marta"); host.offer.clockMin = 10; host.net_s.open(true); host.ask("Ana"); host.step(host.net_s.answer(true, g_now));
+        host.gv.state = GuestState::PLAYING; host.gv.board = true; strcpy(host.gv.host, "Marta"); run(500);
+        auto far = [&](const char *a, const char *b) { host.order(NetSide::HOST, NetOrder::MOVE, ce::Move{(int8_t)sq(a), (int8_t)sq(b), 0}); run(900); };
+        far("e2", "e4"); play("e7", "e5"); far("g1", "f3");
+        if (has("_draw")) { host.web.drawAsker = NetSide::GUEST; run(300); }
+        else if (has("_gone")) { host.web.rivalHere = false; run(300); }
+        else if (has("_claim")) { host.web.rivalHere = false; host.web.held = host.web.canClaim = true; run(300); if (has("_claim2")) { click(800, 200); run(200); } }
+        else if (has("_lost")) { host.gv.state = GuestState::LOST; run(300); }
+        else if (has("_watch")) { host.web.watching = true; host.web.canDraw = false; run(300); }
+        else if (has("_agreed")) { host.web.ending = NetEnding::AGREED; host.order(NetSide::HOST, NetOrder::RESIGN); run(600); }
+        else if (has("_leave")) { web.v.state = SrvState::LOBBY; click(952, 298); run(500); if (has("_leave2")) { click(70, 47); run(400); } }
+    }
     else if (scene == "newgame_net") ui_game_debug_tap("mode:3");
     else if (scene == "newgame_net_wifi") ui_game_debug_tap("mode:3");
     else if (scene.rfind("cfg_net_play", 0) == 0) {

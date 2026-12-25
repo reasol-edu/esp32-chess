@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <strong>v0.5.0</strong> &nbsp;·&nbsp;
+  <strong>v0.6.0</strong> &nbsp;·&nbsp;
   <a href="https://reasol-edu.github.io/esp32-chess/">Manual</a> &nbsp;·&nbsp;
   <a href="CHANGELOG.md">Cambios</a> &nbsp;·&nbsp;
   <a href="LICENSE-engine-GPLv3">GPL v3</a>

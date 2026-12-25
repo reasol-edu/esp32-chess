@@ -49,6 +49,38 @@ void test_settings_reject_damage() {
     for (size_t i = 0; i < n; i += 7) { buf[i] ^= 4; TEST_ASSERT_FALSE(settings_decode(buf, n, b)); buf[i] ^= 4; }
     TEST_ASSERT_EQUAL_STRING("intacto", b.host);
 }
+void test_extra_roundtrip_and_limits() {
+    Settings a, b; uint8_t buf[EXTRA_MAX] = {};
+    TEST_ASSERT_EQUAL(100, a.bright); TEST_ASSERT_FALSE(a.flip); TEST_ASSERT_TRUE(a.tuning == Tuning());
+    TEST_ASSERT_EQUAL(50, a.tuning.t[2].time100); TEST_ASSERT_EQUAL(20, a.tuning.t[2].depth);   // el Dragón de fábrica
+    a.bright = 35; a.flip = true; a.tuning.t[2] = {12, 5, 600}; a.tuning.t[0].depth = 1;
+    strcpy(b.ssid, "casa");
+    size_t n = extra_encode(a, buf, sizeof buf);
+    TEST_ASSERT_EQUAL(EXTRA_BYTES, n); TEST_ASSERT_TRUE(EXTRA_BYTES <= EXTRA_MAX);
+    TEST_ASSERT_TRUE(extra_decode(buf, n, b));
+    TEST_ASSERT_EQUAL(35, b.bright); TEST_ASSERT_TRUE(b.flip); TEST_ASSERT_TRUE(a.tuning == b.tuning); TEST_ASSERT_EQUAL_STRING("casa", b.ssid);
+    TEST_ASSERT_EQUAL(0, extra_encode(a, buf, EXTRA_BYTES - 1));
+    // dañado: no se toca nada
+    Settings c;
+    for (size_t i = 0; i < n; i++) { buf[i] ^= 4; TEST_ASSERT_FALSE(extra_decode(buf, n, c)); buf[i] ^= 4; }
+    for (size_t i = 0; i < n; i++) TEST_ASSERT_FALSE(extra_decode(buf, i, c));
+    TEST_ASSERT_EQUAL(100, c.bright); TEST_ASSERT_TRUE(c.tuning == Tuning());
+    // valores fuera de sitio: ni pantalla a oscuras ni niveles que no contesten
+    a.bright = 0; a.tuning.t[1] = {0, 200, 0}; a.tuning.t[2] = {99, 0, 60000};
+    TEST_ASSERT_TRUE(extra_decode(buf, extra_encode(a, buf, sizeof buf), b));
+    TEST_ASSERT_EQUAL(BRIGHT_MIN, b.bright);
+    TEST_ASSERT_TRUE((b.tuning.t[1] == LevelTune{1, TUNE_MAX_RANDOM, 1})); TEST_ASSERT_TRUE((b.tuning.t[2] == LevelTune{TUNE_MAX_DEPTH, 0, TUNE_MAX_TIME}));
+}
+void test_extra_other_lengths() {   // de una versión posterior, con más campos, y de una con menos
+    Settings a, b; uint8_t buf[EXTRA_MAX];
+    a.bright = 40; a.tuning.t[0].depth = 7;
+    size_t n = extra_encode(a, buf, sizeof buf);
+    auto seal = [&](size_t body) { uint16_t c = save_crc16(buf, body); buf[body] = c & 0xFF; buf[body + 1] = c >> 8; return body + 2; };
+    buf[n - 2] = 77; buf[n - 1] = 78;
+    TEST_ASSERT_TRUE(extra_decode(buf, seal(n), b)); TEST_ASSERT_EQUAL(40, b.bright); TEST_ASSERT_TRUE(a.tuning == b.tuning);
+    b.tuning.t[0].depth = 9;
+    TEST_ASSERT_TRUE(extra_decode(buf, seal(4), b)); TEST_ASSERT_EQUAL(40, b.bright); TEST_ASSERT_TRUE(b.tuning == Tuning());
+}
 static void host_is(const char *in, const char *want) { char o[HOST_LEN]; host_sanitize(o, in); TEST_ASSERT_EQUAL_STRING(want, o); }
 void test_host_names() {
     host_is("Ajedrez de Íñigo", "ajedrez-de-inigo");
@@ -100,6 +132,7 @@ void test_fail_reasons() {
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_settings_defaults_are_closed); RUN_TEST(test_settings_roundtrip); RUN_TEST(test_settings_v1_still_loads); RUN_TEST(test_settings_reject_damage);
+    RUN_TEST(test_extra_roundtrip_and_limits); RUN_TEST(test_extra_other_lengths);
     RUN_TEST(test_host_names); RUN_TEST(test_wifi_password_rules); RUN_TEST(test_ip_rules);
     RUN_TEST(test_pin_locks_and_doubles); RUN_TEST(test_ap_list); RUN_TEST(test_fail_reasons);
     return UNITY_END();

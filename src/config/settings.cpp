@@ -52,6 +52,41 @@ bool settings_decode(const uint8_t *b, size_t len, Settings &out) {
     return true;
 }
 
+static const uint8_t EXTRA_MAGIC = 0xC9;
+
+size_t extra_encode(const Settings &s, uint8_t *b, size_t cap) {
+    if (cap < EXTRA_BYTES) return 0;
+    uint8_t *p = b;
+    *p++ = EXTRA_MAGIC;
+    *p++ = 1;
+    *p++ = s.bright;
+    *p++ = s.flip;
+    for (const LevelTune &t : s.tuning.t) { *p++ = t.depth; *p++ = t.randomPct; *p++ = t.time100 & 0xFF; *p++ = t.time100 >> 8; }
+    uint16_t c = save_crc16(b, p - b);
+    *p++ = c & 0xFF;
+    *p++ = c >> 8;
+    return p - b;
+}
+
+static int within(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+bool extra_decode(const uint8_t *b, size_t len, Settings &out) {
+    if (len < 6 || b[0] != EXTRA_MAGIC || (b[len - 2] | (b[len - 1] << 8)) != save_crc16(b, len - 2)) return false;
+    const uint8_t *p = b + 2, *end = b + len - 2;
+    out.bright = within(p[0], BRIGHT_MIN, 100);
+    out.flip = p[1] & 1;
+    p += 2;
+    out.tuning = Tuning();
+    for (LevelTune &t : out.tuning.t) {
+        if (end - p < 4) break;
+        t.depth = within(p[0], 1, TUNE_MAX_DEPTH);
+        t.randomPct = within(p[1], 0, TUNE_MAX_RANDOM);
+        t.time100 = within(p[2] | p[3] << 8, 1, TUNE_MAX_TIME);
+        p += 4;
+    }
+    return true;
+}
+
 void host_sanitize(char out[HOST_LEN], const char *in) {
     // Segundo byte UTF-8 (tras 0xC3) de las letras españolas y su equivalente
     static const struct { uint8_t b; char c; } MAP[] = {{0xA1, 'a'}, {0xA9, 'e'}, {0xAD, 'i'}, {0xB3, 'o'}, {0xBA, 'u'}, {0xBC, 'u'}, {0xB1, 'n'},

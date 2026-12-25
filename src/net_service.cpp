@@ -7,7 +7,7 @@
 #include "version.h"
 #include "esp32-hal-hosted.h"
 
-static const char *NS = "config", *KEY = "s";
+static const char *NS = "config", *KEY = "s", *KEY_EXTRA = "x";
 static const uint32_t CONNECT_MS = 20000;   // sin conseguirlo en este tiempo, se da por fallida
 static const uint32_t RETRY_MS = 30000;     // y se vuelve a probar sola
 
@@ -25,6 +25,8 @@ void NetService::begin(GameFeed *game) {
     if (p.begin(NS, false)) {   // de escritura para crear el espacio la primera vez; sin ajustes, valores de fábrica
         uint8_t b[SETTINGS_BYTES];
         if (p.isKey(KEY)) settings_decode(b, p.getBytes(KEY, b, sizeof b), set_);
+        uint8_t x[EXTRA_MAX];
+        if (p.isKey(KEY_EXTRA)) extra_decode(x, p.getBytes(KEY_EXTRA, x, sizeof x), set_);
         p.end();
     }
     cur_ = set_;
@@ -32,7 +34,15 @@ void NetService::begin(GameFeed *game) {
 }
 
 Settings NetService::settings() { Lock l(mu_); return set_; }
-void NetService::apply(const Settings &s) { Lock l(mu_); set_ = s; dirty_ = true; }
+void NetService::apply(const Settings &s) { Lock l(mu_); set_ = s; dirty_ = true; preview_ = 0; rev_ = rev_ + 1; }
+bool NetService::changed(uint32_t &seen, Settings &out) {
+    if (seen == rev_) return false;   // se pregunta en cada vuelta: sin cerrojo mientras no haya nada
+    Lock l(mu_);
+    seen = rev_;
+    out = set_;
+    if (preview_) out.bright = preview_;
+    return true;
+}
 NetStatus NetService::net_status() { Lock l(mu_); return st_; }
 int NetService::net_aps(NetAp *out, int max) {
     Lock l(mu_);
@@ -59,10 +69,10 @@ SysInfo NetService::sys_info() {
 }
 
 void NetService::store(const Settings &s) {
-    uint8_t b[SETTINGS_BYTES];
-    size_t n = settings_encode(s, b, sizeof b);
-    Preferences p;
-    if (!p.begin(NS, false) || p.putBytes(KEY, b, n) != n) Serial.println("[net] no se pudieron guardar los ajustes");
+    uint8_t b[SETTINGS_BYTES], x[EXTRA_MAX];
+    size_t n = settings_encode(s, b, sizeof b), m = extra_encode(s, x, sizeof x);
+    Preferences p;   // la NVS no reescribe lo que no ha cambiado
+    if (!p.begin(NS, false) || p.putBytes(KEY, b, n) != n || p.putBytes(KEY_EXTRA, x, m) != m) Serial.println("[net] no se pudieron guardar los ajustes");
     p.end();
 }
 
@@ -281,6 +291,8 @@ void NetService::run() {
             upd_.forget();
             Lock l(mu_);
             set_ = Settings();
+            preview_ = 0;
+            rev_ = rev_ + 1;
             dirty_ = false;
             nAps_ = 0;
         }

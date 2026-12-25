@@ -58,6 +58,7 @@ struct ConfigHost {
     virtual ~ConfigHost() {}
     virtual Settings settings() = 0;
     virtual void apply(const Settings &s) = 0;       // guarda y aplica
+    virtual void preview_bright(int pct) = 0;        // sin guardar, mientras se mueve el dedo; apply() lo anula
     virtual NetStatus net_status() = 0;
     virtual void net_scan() = 0;
     virtual int net_aps(NetAp *out, int max) = 0;

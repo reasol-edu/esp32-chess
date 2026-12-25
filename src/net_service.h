@@ -14,6 +14,9 @@ public:
     void begin(GameFeed *game);
     Settings settings() override;
     void apply(const Settings &s) override;
+    void preview_bright(int pct) override { Lock l(mu_); preview_ = (uint8_t)pct; rev_ = rev_ + 1; }
+    // Para lo que no es de la red (pantalla y dificultad): true si algo ha cambiado desde `seen`
+    bool changed(uint32_t &seen, Settings &out);
     NetStatus net_status() override;
     void net_scan() override { scanReq_ = true; }
     int net_aps(NetAp *out, int max) override;
@@ -50,6 +53,8 @@ private:
     int nAps_ = 0;
     char radioVer_[16] = "";
     bool dirty_ = false;
+    uint8_t preview_ = 0;                // brillo de prueba; 0 = el guardado
+    volatile uint32_t rev_ = 1;          // cambia con set_ y preview_
     volatile bool scanReq_ = false;
     volatile uint8_t resetReq_ = 0;
     // Solo de la tarea

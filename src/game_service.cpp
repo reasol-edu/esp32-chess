@@ -161,7 +161,10 @@ static void srv_put(const char *key, const char *v) {
     p.end();
 }
 
-void GameService::address(char out[SRV_ADDR_LEN]) { srv_get("addr", out, SRV_ADDR_LEN); }
+void GameService::address(char out[SRV_ADDR_LEN]) {   // la preguntan a menudo: de la NVS solo se lee una vez
+    if (!addrRead_) { srv_get("addr", addr_, sizeof addr_); addrRead_ = true; }
+    memcpy(out, addr_, sizeof addr_);
+}
 
 AddrError GameService::set_address(const char *text) {
     SrvAddr a;
@@ -170,7 +173,7 @@ AddrError GameService::set_address(const char *text) {
     if (e == AddrError::OK) srv_addr_text(a, t);
     else if (e != AddrError::EMPTY) return e;
     address(old);
-    if (strcmp(old, t)) { srv_->stop(); srv_put("token", ""); srv_put("addr", t); }   // la clave era de otro servidor
+    if (strcmp(old, t)) { srv_->stop(); srv_put("token", ""); srv_put("addr", t); memcpy(addr_, t, sizeof addr_); }   // la clave era de otro servidor
     return AddrError::OK;
 }
 
@@ -183,8 +186,8 @@ void GameService::online(bool on) {
     net_close();   // no se puede ser anfitrión y estar en otro sitio a la vez
     guest_->leave();
     srv_get("token", token, sizeof token);
-    if (!srvTask_)   // pila interna y generosa: el apretón TLS va en ella
-        srvTask_ = xTaskCreatePinnedToCore([](void *s) { for (;;) delay(((SrvClient *)s)->step() ? 1 : 50); }, "online", 16 * 1024, srv_, 1, nullptr, 0) == pdPASS;
+    if (!srvTask_)   // pila interna y generosa: el cifrado va en ella. En el núcleo 1: abrir una conexión son 1-2 s de cálculo, y en el 0 se pararía la pantalla
+        srvTask_ = xTaskCreatePinnedToCore([](void *s) { for (;;) delay(((SrvClient *)s)->step() ? 1 : 50); }, "online", 16 * 1024, srv_, 1, nullptr, 1) == pdPASS;
     srv_->start(a, token);
 }
 

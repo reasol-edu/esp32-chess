@@ -10,6 +10,9 @@
 #include "ui_config.h"
 #include "ui_online.h"
 
+// loop() lleva LVGL y además guarda en la NVS la dirección y la clave del servidor: se han medido 8,2 KB, y de fábrica son 8.
+SET_LOOP_TASK_STACK_SIZE(16 * 1024);
+
 #define TFT_BL 23
 
 // Dos versiones de la placa: el panel del lote 2026 ("V2" en la trasera, chip ESP32-P4 rev v3.x) usa otros tiempos,

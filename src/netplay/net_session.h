@@ -13,7 +13,8 @@ constexpr uint32_t NET_DENIED_MS = 60000;             // tras un «No», ese apa
 enum class NetPhase : uint8_t { OFF, OPEN, PLAYING };  // apagado, esperando a alguien, con el sitio ocupado (aunque se haya cortado)
 enum class NetSide : uint8_t { NONE, HOST, GUEST };
 enum class NetSeat : uint8_t { NONE, ASKING, GUEST };  // qué es quien presenta una clave
-enum class NetOrder : uint8_t { MOVE, RESIGN, UNDO_ASK, UNDO_YES, UNDO_NO, REMATCH, LEAVE };
+enum class NetOrder : uint8_t { MOVE, RESIGN, UNDO_ASK, UNDO_YES, UNDO_NO, REMATCH, LEAVE,
+                                DRAW_ASK, DRAW_YES, DRAW_NO, CLAIM };   // estas, solo en un servidor de Internet
 enum class NetReply : uint8_t {
     OK,
     REPEATED,   // ya estaba hecho: para quien la mandó es un sí

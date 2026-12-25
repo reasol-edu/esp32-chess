@@ -141,6 +141,7 @@ NetStep NetSession::undo(const NetCmd &c, NetSide from, const Snapshot &s) {
 
 NetStep NetSession::command(NetSide from, const NetCmd &c, const Snapshot &s) {
     if (from == NetSide::NONE || phase_ != NetPhase::PLAYING) return say(NetReply::CLOSED);
+    if (c.order > NetOrder::LEAVE) return say(NetReply::NOT_NOW);
     if (c.order == NetOrder::LEAVE) {   // vale siempre: no depende de la posición
         if (from == NetSide::HOST) { close(); return NetStep(); }
         char name[NAME_LEN];

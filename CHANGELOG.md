@@ -3,6 +3,18 @@
 Todos los cambios relevantes del proyecto. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y las versiones, [SemVer](https://semver.org/lang/es/).
 
+## [Sin publicar]
+
+### Añadido
+
+- *Configuración › Pantalla*: brillo del 10 al 100 % y girar la imagen 180°, para poner el aparato del revés.
+- *Configuración › Dificultad*: tiempo para pensar (hasta 60 s), jugadas que mira y despistes del Zorro, el Búho y el Dragón.
+
+### Cambiado
+
+- El menú de configuración tiene ocho tarjetas, más pequeñas.
+- La pantalla se enciende con la primera imagen ya puesta.
+
 ## [0.5.0] - 2026-12-25
 
 ### Añadido

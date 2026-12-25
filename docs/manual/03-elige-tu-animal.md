@@ -23,3 +23,5 @@ Los animales más sencillos **se despistan a propósito**: de vez en cuando hace
 ## ¿Cuánto tarda en pensar?
 
 Los animales fáciles contestan casi al instante, pero para que no parezca que no piensan **esperan un momentito** antes de mover. Los fuertes piensan más rato: el Dragón puede tardar hasta 5 segundos. ¡Paciencia!
+
+Si el Dragón se te queda corto, una persona adulta puede darle más tiempo en [Configuración › Dificultad](10-configuracion.md#dificultad).

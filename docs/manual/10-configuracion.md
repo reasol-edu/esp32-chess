@@ -4,15 +4,17 @@ Este anexo es para **personas adultas**. Para jugar no hace falta configurar nad
 
 Toca el botón del **engranaje**, arriba a la derecha en la pantalla de nueva partida:
 
-![Menú de configuración con las tarjetas WiFi, En red, PIN, Restablecer, Versiones y Acerca de](img/cfg.png)
+![Menú de configuración con las tarjetas WiFi, En red, Pantalla, Dificultad, PIN, Versiones, Restablecer y Acerca de](img/cfg.png)
 
 | Tarjeta | Para qué sirve |
 |---|---|
 | **WiFi** | Conectar el aparato a la red y ponerle nombre. |
 | **En red** | Seguir la partida, o jugarla, desde un móvil, una tableta, un ordenador u otro ajedrez como este. |
+| **Pantalla** | Cambiar el brillo y girar la imagen. |
+| **Dificultad** | Hacer más fuertes o más flojos los animales difíciles. |
 | **PIN** | Que solo tú puedas entrar en la configuración. |
-| **Restablecer** | Borrar los ajustes, o dejar el aparato como nuevo. |
 | **Versiones** | Actualizar el programa. |
+| **Restablecer** | Borrar los ajustes, o dejar el aparato como nuevo. |
 | **Acerca de** | Versión, placa, dirección MAC y memoria. |
 
 Los cambios se guardan al momento. Si te la dejas abierta, se cierra sola a los 2 minutos sin tocar la pantalla.
@@ -105,6 +107,36 @@ Para cambiarla después, toca **Servidor** en la lista de partidas.
 | Hay otra cosa, no un servidor de ajedrez | La dirección es de otra web. |
 | Hay que actualizar este aparato | Hacerlo en [Versiones](#versiones). |
 
+## Pantalla
+
+![Pantalla de ajustes con la barra de brillo y el interruptor para girar la imagen](img/cfg_screen.png)
+
+- **Brillo:** arrastra la barra. El cambio se ve mientras la mueves. El mínimo es el 10 %, para que siempre se pueda volver a subir.
+- **Girar la imagen:** le da media vuelta a todo, para poner el aparato del revés. El tacto gira también. No tiene que ver con el modo [Cara a cara](05-dos-jugadores.md), que solo gira la parte de las negras.
+
+## Dificultad
+
+El Zorro, el Búho y el Dragón tienen tres límites que se pueden cambiar. Los animales más sencillos son fijos.
+
+![Pantalla Dificultad con el tiempo, las jugadas y los despistes del Zorro, el Búho y el Dragón](img/cfg_tuning.png)
+
+| Límite | Qué hace | Entre |
+|---|---|:---:|
+| **Tiempo** para pensar | Con más tiempo juega mejor, pero hay que esperarle más. | 0,3 s y 60 s |
+| **Jugadas** que mira | Hasta dónde mira por delante. | 1 y 20 |
+| **Despistes** a propósito | De cada cien jugadas, cuántas hace al azar. | 0 % y 50 % |
+
+La búsqueda acaba con lo primero que se agote, el tiempo o las jugadas:
+
+- **Para un Dragón más fuerte**, súbele el tiempo. Ya mira hasta 20 jugadas, así que casi siempre es el tiempo lo que lo frena.
+- **Para un Búho más fuerte**, sube las dos cosas.
+- **Para que sean más fáciles**, baja las jugadas o pon algún despiste.
+
+Lo que has cambiado sale en amarillo, y **Los de fábrica** lo deja todo como venía. Vale desde la siguiente jugada, también en la partida que esté a medias.
+
+!!! note "Con el modo adaptable"
+    El [modo adaptable](04-ayudas.md) puede subir hasta dos niveles. Si le pones 60 segundos al Dragón, quien juegue contra el Zorro o el Búho también puede acabar esperándolos.
+
 ## PIN
 
 Viene **desactivado**. Toca **Poner un PIN** y escribe 4 cifras dos veces. Desde entonces se pide para entrar en la configuración, no para jugar.
@@ -138,7 +170,7 @@ Las partidas, los nombres y los ajustes se conservan.
 
 ## Restablecer
 
-- **Borrar los ajustes:** quita la red WiFi, el nombre en la red, los permisos de En red con su código, el servidor de Internet con la cuenta vinculada y el PIN. Las partidas siguen ahí.
+- **Borrar los ajustes:** quita la red WiFi, el nombre en la red, los permisos de En red con su código, el servidor de Internet con la cuenta vinculada, el PIN y lo que hayas cambiado en Pantalla y en Dificultad. Las partidas siguen ahí.
 - **Borrar todo:** borra además las partidas guardadas, la que esté a medias y los nombres, y reinicia el aparato.
 
 Los dos piden confirmación, y el PIN si lo hay.

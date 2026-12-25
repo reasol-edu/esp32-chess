@@ -41,7 +41,7 @@ conexión a internet. Usa **LVGL 9.6** con la unidad de dibujo **PPA** del ESP32
 - **Ayudas:** puntos en las casillas legales, *Pista*, *Deshacer* ilimitado, aviso de pieza en peligro y modo adaptable.
 - **Dos jugadores** cara a cara (con la parte de las negras girada) o pasándose el aparato, con **reloj** opcional.
 - **Nombres** opcionales con teclado en pantalla (con ñ y tildes), que solo se guardan en el propio aparato.
-- **Configuración** con PIN opcional, WiFi y nombre en la red (`ajedrez.local`), y vuelta a los valores de fábrica.
+- **Configuración** con PIN opcional, WiFi y nombre en la red (`ajedrez.local`), brillo, imagen girada 180°, límites de los niveles difíciles y vuelta a los valores de fábrica.
 - **En red**: jugar contra alguien que usa otro ajedrez como este, o el navegador de su móvil u ordenador, en el mismo WiFi, o dejar que otros miren la partida, con código opcional.
 - **Por Internet**: jugar a distancia, crear partidas, mirar otras y seguirlas otro día, en un servidor [edu-chess](https://github.com/reasol-edu/edu-chess).
 - **Actualizaciones** desde GitHub sin cables, comprobadas antes de instalar y siempre a petición.

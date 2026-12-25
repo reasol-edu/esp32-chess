@@ -29,7 +29,7 @@ Cada nivel combina tres ajustes: cuántas jugadas mira por delante el motor, cu�
 Notas:
 
 - En la placa real, Zorro, Búho y Dragón **suelen agotar su tiempo máximo**, así que lo que determina su fuerza es el tiempo, más que la profundidad. Los tres niveles bajos contestan en milisegundos; por eso se les añade una pausa mínima de 0,8 s, para que se note que «piensan». En los otros tres es de 0,5 s y solo se nota cuando la respuesta es inmediata.
-- Los porcentajes de despistes y los tiempos son valores ajustables en `src/game/difficulty.h`.
+- Los tres límites del Zorro, el Búho y el Dragón se pueden cambiar en [Configuración › Dificultad](10-configuracion.md#dificultad). La tabla recoge los de fábrica.
 
 ### Ayudas y su intención educativa
 

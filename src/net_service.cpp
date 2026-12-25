@@ -270,6 +270,7 @@ void NetService::run() {
         if (resetReq_) {
             Preferences p;
             if (p.begin(NS, false)) { p.clear(); p.end(); }
+            if (p.begin("srv", false)) { p.clear(); p.end(); }   // el servidor de Internet y su clave (game_service.cpp)
             if (resetReq_ == 2) {
                 if (p.begin("chess", false)) { p.clear(); p.end(); }   // partidas, guardado automático y nombres
                 Serial.println("[net] valores de fábrica: reinicio");

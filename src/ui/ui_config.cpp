@@ -4,6 +4,7 @@
 #include <initializer_list>
 #include "ip_logic.h"
 #include "pin_lock.h"
+#include "srv_client.h"
 #include "version.h"
 
 LV_FONT_DECLARE(lv_font_montserrat_28);
@@ -879,6 +880,33 @@ static void page_about() {
     };
 }
 
+// ── Servidor para jugar por Internet ──────────────────────────────────────
+static OnlineHost *online;
+static void page_server();
+static bool accept_server(const char *t) {
+    switch (online->set_address(t)) {
+        case AddrError::OK: go(page_server); return true;
+        case AddrError::PLAIN: ed_error("Por Internet tiene que ir cifrado: quita el http://"); return false;
+        default: ed_error("No es una dirección. Por ejemplo: ajedrez.example.org"); return false;
+    }
+}
+static void page_server() {
+    header("Servidor", leave);
+    char a[SRV_ADDR_LEN];
+    online->address(a);
+    lv_obj_t *c = box(content, 20, 16, 984, 470, CARD, 30);
+    text(c, "Jugar por Internet", F42, TXT, 30, 24);
+    text(c, "Hace falta un servidor edu-chess. Pide su dirección a quien lo lleva: tu profesor, tu centro o un amigo que lo haya instalado.", F28, MUTED, 30, 88, 920);
+    line(c, a[0] ? a : "Sin poner", F42, a[0] ? AMBER : MUTED, 30, 210, 920);
+    if (a[0]) text(c, "Si lo cambias, habrá que volver a entrar.", F28, MUTED, 30, 280);
+    button(c, a[0] ? "Cambiar" : "Poner la dirección", BLUE, 30, 366, 400, 76, [](lv_event_t *) {
+        char t[SRV_ADDR_LEN];
+        online->address(t);
+        edit("Dirección del servidor", t, "El punto y los dos puntos están en Símbolos", WPASS_LEN - 1, false, false, accept_server);
+    });
+    if (a[0]) button(c, "Quitar", LINE, 450, 366, 220, 76, [](lv_event_t *) { online->set_address(""); go(page_server); });
+}
+
 // ── Entrada ───────────────────────────────────────────────────────────────
 void ui_config_create(ConfigHost *h) {
     host = h;
@@ -903,15 +931,19 @@ void ui_config_create(ConfigHost *h) {
     }, 500, nullptr);
 }
 
-void ui_config_open(void (*closed)()) {
+static void enter(void (*closed)(), void (*first)()) {
     closed_cb = closed;
     game_scr = lv_screen_active();
     lv_obj_clean(content);
     header("Configuración", leave);
     lv_screen_load(scr);
-    if (pin_required(host->settings().pin)) pin_pad(PIN_CHECK, "Escribe el PIN", "Para entrar en la configuración", go_home, leave);
-    else go_home();
+    if (pin_required(host->settings().pin)) pin_pad(PIN_CHECK, "Escribe el PIN", "Para entrar en la configuración", first, leave);
+    else first();
 }
+void ui_config_open(void (*closed)()) { enter(closed, go_home); }
+void ui_config_open_server(OnlineHost *o, void (*closed)()) { online = o; enter(closed, [] { go(page_server); }); }
+
+bool ui_config_connected() { return host->net_status().state == NetState::CONNECTED; }
 
 NetAccess ui_config_net_access() {
     NetAccess a;

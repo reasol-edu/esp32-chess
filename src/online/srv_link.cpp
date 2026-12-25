@@ -1,4 +1,4 @@
-#include "wire.h"
+#include "srv_link.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
@@ -24,7 +24,7 @@
 
 static const int DIAL_MS = 6000, WRITE_MS = 5000;
 
-bool Wire::wait(bool write, int ms) {
+bool SrvLink::wait(bool write, int ms) {
     fd_set s;
     FD_ZERO(&s);
     FD_SET(fd_, &s);
@@ -49,7 +49,7 @@ extern "C" void *__wrap_esp_mbedtls_mem_calloc(size_t n, size_t z) {
     return p ? p : heap_caps_calloc(n, z, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
 }
 
-static bool dial_tls(const SrvAddr &a, esp_tls_t *&t, int &fd, WireFail &fail) {
+static bool dial_tls(const SrvAddr &a, esp_tls_t *&t, int &fd, LinkFail &fail) {
     esp_tls_cfg_t c = {};
     c.timeout_ms = DIAL_MS;
 #ifdef SRV_TEST_CA   // solo para las pruebas de tools/online
@@ -61,15 +61,15 @@ static bool dial_tls(const SrvAddr &a, esp_tls_t *&t, int &fd, WireFail &fail) {
     c.crt_bundle_attach = esp_crt_bundle_attach;
 #endif
     t = esp_tls_init();
-    if (!t) { fail = WireFail::CONNECT; return false; }
+    if (!t) { fail = LinkFail::CONNECT; return false; }
     if (esp_tls_conn_new_sync(a.host, strlen(a.host), a.port, &c, t) == 1) return esp_tls_get_conn_sockfd(t, &fd) == ESP_OK;
     esp_tls_error_handle_t e;
     int code = 0, flags = 0;
-    fail = WireFail::CONNECT;
+    fail = LinkFail::CONNECT;
     if (esp_tls_get_error_handle(t, &e) == ESP_OK) {
         const esp_err_t last = esp_tls_get_and_clear_last_error(e, &code, &flags);
-        if (last == ESP_ERR_ESP_TLS_CANNOT_RESOLVE_HOSTNAME) fail = WireFail::DNS;
-        else if (last == ESP_ERR_MBEDTLS_SSL_HANDSHAKE_FAILED) fail = WireFail::CERT;
+        if (last == ESP_ERR_ESP_TLS_CANNOT_RESOLVE_HOSTNAME) fail = LinkFail::DNS;
+        else if (last == ESP_ERR_MBEDTLS_SSL_HANDSHAKE_FAILED) fail = LinkFail::CERT;
     }
     esp_tls_conn_destroy(t);
     t = nullptr;
@@ -78,9 +78,9 @@ static bool dial_tls(const SrvAddr &a, esp_tls_t *&t, int &fd, WireFail &fail) {
 static bool again(int k) { return k == ESP_TLS_ERR_SSL_WANT_READ || k == ESP_TLS_ERR_SSL_WANT_WRITE; }
 #endif
 
-bool Wire::open(const SrvAddr &a) {
+bool SrvLink::open(const SrvAddr &a) {
     close();
-    fail_ = WireFail::NONE;
+    fail_ = LinkFail::NONE;
 #ifdef ESP_PLATFORM
     if (a.tls) {
         esp_tls_t *t = nullptr;
@@ -90,14 +90,14 @@ bool Wire::open(const SrvAddr &a) {
         return true;
     }
 #else
-    if (a.tls) { fail_ = WireFail::CERT; return false; }   // en el PC no se cifra
+    if (a.tls) { fail_ = LinkFail::CERT; return false; }   // en el PC no se cifra
 #endif
     addrinfo hint = {}, *r = nullptr;
     hint.ai_family = AF_INET;
     hint.ai_socktype = SOCK_STREAM;
     char port[8];
     snprintf(port, sizeof port, "%u", a.port);
-    if (getaddrinfo(a.host, port, &hint, &r) || !r) { fail_ = WireFail::DNS; return false; }
+    if (getaddrinfo(a.host, port, &hint, &r) || !r) { fail_ = LinkFail::DNS; return false; }
     fd_ = socket(r->ai_family, r->ai_socktype, r->ai_protocol);
     if (fd_ >= 0) {
         tune(fd_);
@@ -106,11 +106,11 @@ bool Wire::open(const SrvAddr &a) {
         if (connect(fd_, r->ai_addr, r->ai_addrlen) && (errno != EINPROGRESS || !wait(true, DIAL_MS) || getsockopt(fd_, SOL_SOCKET, SO_ERROR, &e, &n) || e)) { ::close(fd_); fd_ = -1; }
     }
     freeaddrinfo(r);
-    if (fd_ < 0) fail_ = WireFail::CONNECT;
+    if (fd_ < 0) fail_ = LinkFail::CONNECT;
     return fd_ >= 0;
 }
 
-void Wire::close() {
+void SrvLink::close() {
 #ifdef ESP_PLATFORM
     if (tls_) { esp_tls_conn_destroy((esp_tls_t *)tls_); tls_ = nullptr; fd_ = -1; }
 #endif
@@ -118,7 +118,7 @@ void Wire::close() {
     fd_ = -1;
 }
 
-bool Wire::write(const char *b, size_t n) {
+bool SrvLink::write(const char *b, size_t n) {
     while (n && fd_ >= 0) {
         int k;
 #ifdef ESP_PLATFORM
@@ -133,7 +133,7 @@ bool Wire::write(const char *b, size_t n) {
     return !n;
 }
 
-int Wire::read(char *b, size_t cap, int ms) {
+int SrvLink::read(char *b, size_t cap, int ms) {
     if (fd_ < 0) return -1;
     for (int turn = 0; turn < 2; turn++) {   // antes de esperar se mira: puede haber algo ya descifrado
         int k;

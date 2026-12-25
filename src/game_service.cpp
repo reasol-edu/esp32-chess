@@ -1,4 +1,5 @@
 #include "game_service.h"
+#include <Preferences.h>
 #include <esp_random.h>
 #include <new>
 
@@ -12,6 +13,7 @@ void GameService::begin() {
     done_ = xSemaphoreCreateBinary();
     moves_ = (ce::Move *)heap_caps_malloc(VIEW_MAX_PLIES * sizeof(ce::Move), MALLOC_CAP_SPIRAM);
     guest_ = new (heap_caps_calloc(1, sizeof(NetGuest), MALLOC_CAP_SPIRAM)) NetGuest([]() -> uint32_t { return millis(); });
+    srv_ = new (heap_caps_calloc(1, sizeof(SrvClient), MALLOC_CAP_SPIRAM)) SrvClient([]() -> uint32_t { return millis(); });
     core_.seed(esp_random());
     core_.setStore(&nvs_);
     core_.newGameFromPrefs();  // la última elección (modo, nivel, nombres…) sobrevive al reinicio
@@ -22,11 +24,11 @@ void GameService::begin() {
 
 void GameService::post(const Cmd &c) { xQueueSend(q_, &c, pdMS_TO_TICKS(20)); }
 void GameService::post_new(const NewGameOpts &o) { guest_->leave(); Cmd c{}; c.type = NEW; c.opts = o; post(c); }
-void GameService::post_human_move(const ce::Move &m) { if (away()) { guest_->order(NetOrder::MOVE, m); return; } Cmd c{}; c.type = MOVE; c.move = m; post(c); }
-void GameService::post_undo() { if (away()) { guest_->order(NetOrder::UNDO_ASK); return; } Cmd c{}; c.type = UNDO; post(c); }
+void GameService::post_human_move(const ce::Move &m) { if (away()) { away_order(NetOrder::MOVE, m); return; } Cmd c{}; c.type = MOVE; c.move = m; post(c); }
+void GameService::post_undo() { if (away()) { away_order(NetOrder::UNDO_ASK); return; } Cmd c{}; c.type = UNDO; post(c); }
 void GameService::post_hint() { Cmd c{}; c.type = HINT; post(c); }
 void GameService::post_confirm() { Cmd c{}; c.type = CONFIRM; post(c); }
-void GameService::post_resign(bool white) { if (away()) { guest_->order(NetOrder::RESIGN); return; } Cmd c{}; c.type = RESIGN; c.white = white; post(c); }
+void GameService::post_resign(bool white) { if (away()) { away_order(NetOrder::RESIGN); return; } Cmd c{}; c.type = RESIGN; c.white = white; post(c); }
 void GameService::post_save(int s) { Cmd c{}; c.type = SAVE; c.slot = s; post(c); }
 void GameService::post_load(int s) { Cmd c{}; c.type = LOAD; c.slot = s; post(c); }
 void GameService::post_delete(int s) { Cmd c{}; c.type = DELETE_; c.slot = s; post(c); }
@@ -45,7 +47,7 @@ bool GameService::tick() {
     }
     const uint32_t heard = heard_, now = millis();
     if (core_.snap().net) netClock_.before(core_, !away, heard, now);   // en red no se para al abrir una ventana, sino cuando falta el otro
-    else { core_.clockHold(false); core_.clockPause(pause_ || guest_->board()); }
+    else { core_.clockHold(false); core_.clockPause(pause_ || this->away()); }
     bool fell = core_.clockTick(now);
     if (fell) publish();
     else share_clock();
@@ -82,7 +84,7 @@ void GameService::publish() {
 
 bool GameService::poll(Snapshot &out) {
     bool changed = false;
-    const bool now = away();
+    const int now = srv_->board() ? 2 : guest_->board() ? 1 : 0;
     if (now != wasAway_) {   // se cambia de partida: que la UI reciba entera la que toca
         wasAway_ = now;
         guestSeen_ = 0;
@@ -90,7 +92,7 @@ bool GameService::poll(Snapshot &out) {
         seenSeq_ = pubSeq_ - 1;
     }
     if (now) {
-        if (!guest_->poll(guestSeen_, out)) return false;
+        if (!(now == 2 ? srv_->poll(guestSeen_, out) : guest_->poll(guestSeen_, out))) return false;
         Lock l(mu_);
         out.prefs = pub_.prefs;
         memcpy(out.slots, pub_.slots, sizeof out.slots);
@@ -122,7 +124,9 @@ bool GameService::view(uint32_t &seen, GameView &out) {
 }
 
 void GameService::clock(ClockState &c, bool &running) {
-    if (away()) guest_->clock(c, running); else own_clock(c, running);
+    if (srv_->board()) srv_->clock(c, running);
+    else if (guest_->board()) guest_->clock(c, running);
+    else own_clock(c, running);
 }
 void GameService::own_clock(ClockState &c, bool &running) {
     xSemaphoreTake(mu_, portMAX_DELAY);
@@ -136,9 +140,59 @@ void GameService::net_open(const NewGameOpts &o) { guest_->leave(); Cmd c{}; c.t
 void GameService::net_wait() { Cmd c{}; c.type = NET_WAIT; post(c); }
 void GameService::net_close() { Cmd c{}; c.type = NET_CLOSE; post(c); }
 void GameService::net_answer(bool yes) { Cmd c{}; c.type = NET_ANSWER; c.white = yes; post(c); }
-void GameService::net_order(NetOrder o) { if (away()) { guest_->order(o); return; } Cmd c{}; c.type = NET_ORDER; c.net.order = o; post(c); }
+void GameService::net_order(NetOrder o) { if (away()) { away_order(o); return; } Cmd c{}; c.type = NET_ORDER; c.net.order = o; post(c); }
 
-NetView GameService::net() { return away() ? guest_->net() : own_net(); }
+NetView GameService::net() { return srv_->board() ? srv_->net() : guest_->board() ? guest_->net() : own_net(); }
+
+// ── Jugar por Internet ────────────────────────────────────────────────────
+// La dirección y la clave van en su propio espacio de la NVS: las versiones anteriores no lo miran, así que se puede volver a ellas.
+static const char *const SRV_NS = "srv";
+static void srv_get(const char *key, char *out, size_t cap) {
+    Preferences p;
+    out[0] = 0;
+    if (!p.begin(SRV_NS, true)) return;
+    if (p.isKey(key)) p.getString(key, out, cap);
+    p.end();
+}
+static void srv_put(const char *key, const char *v) {
+    Preferences p;
+    if (!p.begin(SRV_NS, false)) return;
+    if (v[0]) p.putString(key, v); else p.remove(key);
+    p.end();
+}
+
+void GameService::address(char out[SRV_ADDR_LEN]) { srv_get("addr", out, SRV_ADDR_LEN); }
+
+AddrError GameService::set_address(const char *text) {
+    SrvAddr a;
+    char t[SRV_ADDR_LEN] = "", old[SRV_ADDR_LEN];
+    const AddrError e = srv_addr_parse(text, a);
+    if (e == AddrError::OK) srv_addr_text(a, t);
+    else if (e != AddrError::EMPTY) return e;
+    address(old);
+    if (strcmp(old, t)) { srv_->stop(); srv_put("token", ""); srv_put("addr", t); }   // la clave era de otro servidor
+    return AddrError::OK;
+}
+
+void GameService::online(bool on) {
+    if (!on) { srv_->stop(); return; }
+    char t[SRV_ADDR_LEN], token[SRV_TOKEN_LEN];
+    SrvAddr a;
+    address(t);
+    if (srv_addr_parse(t, a) != AddrError::OK) return;
+    net_close();   // no se puede ser anfitrión y estar en otro sitio a la vez
+    guest_->leave();
+    srv_get("token", token, sizeof token);
+    if (!srvTask_)   // pila interna y generosa: el apretón TLS va en ella
+        srvTask_ = xTaskCreatePinnedToCore([](void *s) { for (;;) delay(((SrvClient *)s)->step() ? 1 : 50); }, "online", 16 * 1024, srv_, 1, nullptr, 0) == pdPASS;
+    srv_->start(a, token);
+}
+
+SrvView GameService::online_view() {
+    char t[SRV_TOKEN_LEN];
+    if (srv_->take_token(t)) srv_put("token", t);
+    return srv_->view();
+}
 
 // ── Jugar en otra pantalla ────────────────────────────────────────────────
 void GameService::guest_task() {

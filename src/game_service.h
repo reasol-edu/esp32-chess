@@ -9,8 +9,9 @@
 #include "save_store_nvs.h"
 #include "web_server.h"
 #include "net_clock.h"
+#include "srv_client.h"
 
-class GameService : public GameHost, public GameFeed {
+class GameService : public GameHost, public GameFeed, public OnlineHost {
 public:
     GameService();
     void begin();
@@ -41,11 +42,25 @@ public:
     int found_games(FoundGame *out, int max) override { return guest_->games(out, max); }
     void find_add(uint32_t ip) override { guest_->add(ip, true); }
     void guest_join(uint32_t ip, uint16_t port, const char *name) override;
-    void guest_leave() override { guest_->leave(); }
-    GuestView guest() override { return guest_->view(); }
+    void guest_leave() override { if (srv_->board()) srv_->leave(); else guest_->leave(); }
+    GuestView guest() override { return srv_->board() ? srv_->guest() : guest_->view(); }
     bool finding() override { return guest_->finding(); }
     void found(uint32_t ip, uint16_t port) override { guest_->add(ip, false, port); }
-    bool away() override { return guest_->board(); }
+    bool away() override { return guest_->board() || srv_->board(); }
+    // Jugar por Internet
+    void address(char out[SRV_ADDR_LEN]) override;
+    AddrError set_address(const char *text) override;
+    void online(bool on) override;
+    SrvView online_view() override;
+    bool online_list(uint32_t &seen, SrvList &out) override { return srv_->list(seen, out); }
+    void enter_guest(const char *name) override { srv_->enter_guest(name); }
+    void pair() override { srv_->pair(); }
+    void back() override { srv_->back(); }
+    void logout() override { srv_->logout(); }
+    void create(const SrvNew &o) override { srv_->create(o); }
+    void join(const char *id) override { srv_->join(id); }
+    void join_code(const char *code) override { srv_->join_code(code); }
+    void open_game(const char *id) override { srv_->open_game(id); }
     NetReply net_join(const char *name, uint32_t who, char key[NET_KEY_LEN]) override;
     void net_cancel(const char *key) override;
     NetSeat net_seat(const char *key) override;
@@ -66,8 +81,11 @@ private:
     void share_clock();
     void guest_task();
     NetGuest *guest_ = nullptr;            // en PSRAM; su tarea no arranca hasta que se busca o se entra en otra pantalla
-    bool guestTask_ = false, wasAway_ = false;   // solo del hilo de la UI
+    SrvClient *srv_ = nullptr;             // lo mismo, para el servidor de Internet
+    bool guestTask_ = false, srvTask_ = false;   // solo del hilo de la UI
+    int wasAway_ = 0;                      // de quién era lo último que se enseñó: 0 de aquí, 1 de otra pantalla, 2 del servidor
     uint32_t guestSeen_ = 0;
+    void away_order(NetOrder o, const ce::Move &m = {0, 0, 0}) { if (srv_->board()) srv_->order(o, m); else guest_->order(o, m); }
     void net_step(const NetStep &st);
     NetReply net_do(NetSide from, const NetCmd &c);
     NetReply host_order(NetOrder o, const ce::Move &m = {0, 0, 0});

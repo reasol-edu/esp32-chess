@@ -166,11 +166,11 @@ int SrvClient::call(const char *method, const char *path, const char *body) {
 }
 
 SrvFail SrvClient::why(int status) {
-    if (status < 0) return cmd_.fail() == WireFail::CERT ? SrvFail::CERT : SrvFail::NO_ANSWER;
+    if (status < 0) return cmd_.fail() == LinkFail::CERT ? SrvFail::CERT : SrvFail::NO_ANSWER;
     char e[24] = "";
     srv_field(ans_, strlen(ans_), "error", e, sizeof e);
     static const struct { const char *t; SrvFail f; } T[] = {{"no_guests", SrvFail::NO_GUESTS}, {"name", SrvFail::NAME}, {"expired", SrvFail::EXPIRED}, {"taken", SrvFail::TAKEN}, {"busy", SrvFail::BUSY},
-        {"many", SrvFail::MANY}, {"not_found", SrvFail::GONE}, {"users", SrvFail::USERS}, {"slow_down", SrvFail::SLOW}, {"change", SrvFail::CHANGE}};
+        {"many", SrvFail::MANY}, {"not_found", SrvFail::GONE}, {"users", SrvFail::USERS}, {"slow_down", SrvFail::SLOW}, {"change", SrvFail::PASSWORD}};
     for (auto &x : T) if (!strcmp(e, x.t)) return x.f;
     return SrvFail::OTHER;
 }
@@ -181,7 +181,7 @@ void SrvClient::hello() {
     SrvMe me;
     const bool ours = st == 200 && srv_parse_me(ans_, strlen(ans_), me);
     if (!ours) {
-        const bool again = st < 0 && cmd_.fail() != WireFail::CERT;
+        const bool again = st < 0 && cmd_.fail() != LinkFail::CERT;
         fail(st < 0 ? why(st) : SrvFail::NOT_OURS, true);
         retry_ = now_() + (again ? 5000 : 30000);   // por si vuelve
         return;
@@ -197,7 +197,7 @@ void SrvClient::hello() {
     tries_ = 0;
     if (me.api != SRV_API) { retry_ = now_() + 30000; return fail(me.api > SRV_API ? SrvFail::OLDER : SrvFail::NEWER, true); }
     if (me.setup) { retry_ = now_() + 5000; return fail(SrvFail::SETUP, true); }
-    if (me.known && me.change) { retry_ = now_() + 5000; return fail(SrvFail::CHANGE, true); }
+    if (me.known && me.change) { retry_ = now_() + 5000; return fail(SrvFail::PASSWORD, true); }
     if (!me.known) { set_token(""); live_.close(); id_[0] = 0; return go(SrvState::GATE); }
     if (!id_[0]) go(SrvState::LOBBY);
     retry_ = now_();

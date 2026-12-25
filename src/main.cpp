@@ -8,6 +8,7 @@
 #include "game_service.h"
 #include "net_service.h"
 #include "ui_config.h"
+#include "ui_online.h"
 
 #define TFT_BL 23
 
@@ -74,6 +75,7 @@ void setup() {
     net.begin(&service);
     ui_config_create(&net);
     ui_game_create(lv_screen_active(), &service);
+    ui_online_create(&service);
     ui_config_watch_boot_hold();
     Serial.printf("LVGL %d.%d.%d PPA=%d sprites_ppa=%d nucleo_ui=%d ram_libre=%u psram_libre=%u\n", LVGL_VERSION_MAJOR, LVGL_VERSION_MINOR, LVGL_VERSION_PATCH, (int)LV_USE_PPA, (int)ppa_fx_active(),
                   (int)xPortGetCoreID(), (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));

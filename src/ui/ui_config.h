@@ -12,3 +12,7 @@ void ui_config_debug_open(const char *page);   // solo simulador: "home" | "wifi
 struct NetAccess { bool ready = false; const char *why = ""; char host[HOST_LEN + 8] = "", ip[16] = "", ssid[SSID_LEN] = ""; };
 NetAccess ui_config_net_access();
 bool ui_config_has_news();   // hay una versión nueva y se pidió avisar
+bool ui_config_connected();  // hay WiFi
+// La dirección del servidor de Internet: pide el PIN, si lo hay, y va directa a esa página
+struct OnlineHost;
+void ui_config_open_server(OnlineHost *online, void (*closed)());

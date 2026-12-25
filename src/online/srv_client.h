@@ -5,11 +5,11 @@
 #include <mutex>
 #include "net_guest.h"
 #include "srv_proto.h"
-#include "wire.h"
+#include "srv_link.h"
 
 enum class SrvState : uint8_t { OFF, CALLING, GATE, PAIRING, LOBBY, WAITING, GAME, FAILED };
 // GATE: hay que entrar. WAITING: he creado una y espero rival. GAME: hay un tablero que enseñar
-enum class SrvFail : uint8_t { NONE, ADDRESS, NO_ANSWER, CERT, NOT_OURS, OLDER, NEWER, SETUP, NO_GUESTS, NAME, EXPIRED, TAKEN, BUSY, MANY, GONE, NO_CODE, USERS, SLOW, CHANGE, OTHER };
+enum class SrvFail : uint8_t { NONE, ADDRESS, NO_ANSWER, CERT, NOT_OURS, OLDER, NEWER, SETUP, NO_GUESTS, NAME, EXPIRED, TAKEN, BUSY, MANY, GONE, NO_CODE, USERS, SLOW, PASSWORD, OTHER };
 
 struct SrvView {
     SrvState state = SrvState::OFF;
@@ -111,7 +111,7 @@ private:
     char token_[SRV_TOKEN_LEN] = "";
     // Solo de la tarea
     SrvAddr addr_;
-    Wire cmd_, live_;
+    SrvLink cmd_, live_;
     HttpReader head_;
     char id_[SRV_ID_LEN] = "";                  // la partida que se sigue; "" = la lista
     char poll_[SRV_TOKEN_LEN] = "";

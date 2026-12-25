@@ -1,6 +1,7 @@
 #include "ui_game.h"
 #include "ui_avatar.h"
 #include "ui_config.h"
+#include "ui_online.h"
 #include "ip_logic.h"
 #include "version.h"
 #include "pieces.h"
@@ -332,7 +333,7 @@ static void build_avatar(int level) {
     lv_label_set_text(name_lbl, lv.name);
 }
 
-static bool human_turn() { return have_snap && !snap.over && !snap.awaiting && ((snap.twoPlayer && !snap.net) || snap.whiteToMove == snap.humanWhite) && (!snap.net || (nv.phase == NetPhase::PLAYING && (!gv.board || nv.linked))); }
+static bool human_turn() { return have_snap && !snap.over && !snap.awaiting && ((snap.twoPlayer && !snap.net) || snap.whiteToMove == snap.humanWhite) && (!snap.net || (nv.phase == NetPhase::PLAYING && !nv.watching && (!gv.board || nv.linked))); }
 static bool game_over() { return have_snap && snap.over; }
 // Nombre mostrado de cada bando en dos jugadores
 static const char *pname(int i) {
@@ -340,7 +341,7 @@ static const char *pname(int i) {
     return n[0] ? n : (i == 0 ? "Blancas" : "Negras");
 }
 static bool dialogs_closed() {
-    return !cfg_open && lv_obj_has_flag(dlg_new, LV_OBJ_FLAG_HIDDEN) && lv_obj_has_flag(dlg_promo, LV_OBJ_FLAG_HIDDEN) &&
+    return !cfg_open && !ui_online_visible() && lv_obj_has_flag(dlg_new, LV_OBJ_FLAG_HIDDEN) && lv_obj_has_flag(dlg_promo, LV_OBJ_FLAG_HIDDEN) &&
            lv_obj_has_flag(dlg_slots, LV_OBJ_FLAG_HIDDEN) && lv_obj_has_flag(dlg_resume, LV_OBJ_FLAG_HIDDEN) && lv_obj_has_flag(dlg_name, LV_OBJ_FLAG_HIDDEN) &&
            lv_obj_has_flag(dlg_wait, LV_OBJ_FLAG_HIDDEN) && lv_obj_has_flag(dlg_ask, LV_OBJ_FLAG_HIDDEN) &&
            lv_obj_has_flag(dlg_find, LV_OBJ_FLAG_HIDDEN) && lv_obj_has_flag(dlg_call, LV_OBJ_FLAG_HIDDEN);
@@ -539,6 +540,13 @@ static void update_buttons() {
         if (s_net) {
             const int me = own();
             bool on = nv.phase == NetPhase::PLAYING && (!gv.board || nv.linked), mine = snap.whiteToMove == snap.humanWhite;
+            if (nv.online) {   // qué se puede lo dice el servidor
+                set_enabled(mid_undo, dlg_closed && on && snap.canUndo && nv.undoAsker == NetSide::NONE && nv.undoRefused != NetSide::HOST);
+                set_enabled(mid_slots, dlg_closed && on && nv.canDraw);
+                set_enabled(side[me].resign, dlg_closed && on && !(snap.over && nv.rematch[0]));
+                set_enabled(side[1 - me].resign, dlg_closed && on && nv.canClaim);
+                return;
+            }
             set_enabled(mid_undo, dlg_closed && on && snap.plies >= (mine ? 2 : 1) && nv.undoAsker == NetSide::NONE && nv.undoRefused != NetSide::HOST);
             set_enabled(side[me].resign, dlg_closed && on && (snap.over ? !nv.rematch[0] : snap.plies > 0));
             set_enabled(side[1 - me].resign, dlg_closed);
@@ -600,13 +608,18 @@ static void end_effects() {
         int win = -1;                                  // 0 blancas, 1 negras, -1 tablas
         if (snap.resigned) win = snap.resigned == 1 ? 1 : 0;
         else if (snap.status == ce::ST_MATE) win = snap.whiteToMove ? 1 : 0;
-        if (win >= 0 && s_net) {
+        if (s_net && nv.ending == NetEnding::VOID_) show_banner("Partida anulada", "No cuenta para nadie", 0x9BD3FF);
+        else if (s_net && nv.ending == NetEnding::AGREED) show_banner("¡Tablas!", "De común acuerdo", 0x9BD3FF);
+        else if (win >= 0 && s_net && nv.ending == NetEnding::ABSENCE && !nv.watching) {
+            if (win == own()) { snprintf(sub, sizeof sub, "%s no ha vuelto", pname(1 - win)); show_banner("¡Ganaste!", sub, 0xFFD23F); confetti(); }
+            else show_banner("Casi...", "Has tardado demasiado en volver", 0xFF8F8F);
+        } else if (win >= 0 && s_net && !nv.watching) {
             const char *how = snap.flagFell ? "Se acabó el tiempo" : snap.resigned ? "Por rendición" : "¡Jaque mate!";
             if (win == own()) { show_banner("¡Ganaste!", how, 0xFFD23F); confetti(); }
             else { snprintf(sub, sizeof sub, "%s Esta vez ganó %s.", snap.resigned ? "" : how, pname(win)); show_banner("Casi...", sub + (snap.resigned ? 1 : 0), 0xFF8F8F); }
         } else if (win >= 0) {
             snprintf(title, sizeof title, "¡Ganó %s!", pname(win));
-            snprintf(sub, sizeof sub, snap.flagFell ? "Se acabó el tiempo de %s" : snap.resigned ? "%s se ha rendido" : "¡Jaque mate!", pname(1 - win));
+            snprintf(sub, sizeof sub, snap.flagFell ? "Se acabó el tiempo de %s" : s_net && nv.ending == NetEnding::ABSENCE ? "%s no ha vuelto" : snap.resigned ? "%s se ha rendido" : "¡Jaque mate!", pname(1 - win));
             show_banner(title, sub, 0xFFD23F);
             confetti();
         } else {
@@ -1075,9 +1088,11 @@ static void resign_labels() {
         const char *t = resign_armed == i ? "¿Seguro?" : "Rendirse";
         bool rematch = s_net && i == own() && snap.over;
         if (rematch) t = nv.rematch[0] ? "Esperando..." : "Revancha";
-        if (s_net && i != own()) t = "Invitar";
+        const bool claim = s_net && nv.online && i != own();   // el rival lleva días sin volver
+        if (claim) t = resign_armed == i ? "¿Seguro?" : "Darla por ganada";
+        else if (s_net && i != own()) t = "Invitar";
         set_btn_text(side[i].resign, t);
-        uint32_t col = rematch ? 0x2FB67C : s_net && i != own() ? 0x3F8CE6 : 0xD9534F;
+        uint32_t col = rematch || claim ? 0x2FB67C : s_net && i != own() ? 0x3F8CE6 : 0xD9534F;
         lv_obj_set_style_bg_color(side[i].resign, C(col), 0);
         lv_obj_set_style_bg_grad_color(side[i].resign, lv_color_darken(C(col), 35), 0);
     }
@@ -1091,9 +1106,10 @@ static void disarm_resign() {
 static void resign_timeout(lv_timer_t *) { resign_timer = nullptr; disarm_resign(); }
 static void net_invite();
 static void resign_action(int i) {
-    if (s_net && i != own()) { net_invite(); return; }
-    if (s_net && snap.over) { host->net_order(NetOrder::REMATCH); return; }
-    if (!snap.twoPlayer || snap.over || snap.plies == 0) return;
+    const bool claim = s_net && nv.online && i != own();
+    if (s_net && i != own() && !claim) { net_invite(); return; }
+    if (s_net && snap.over) { if (!claim) host->net_order(NetOrder::REMATCH); return; }
+    if (!snap.twoPlayer || snap.over || (snap.plies == 0 && !nv.online)) return;
     if (resign_armed != i) {  // primer toque: pedir confirmación
         disarm_resign();
         resign_armed = i;
@@ -1103,11 +1119,18 @@ static void resign_action(int i) {
         return;
     }
     disarm_resign();
-    host->post_resign(i == 0);
+    if (claim) host->net_order(NetOrder::CLAIM); else host->post_resign(i == 0);
 }
 // «Nueva» es «Salir» mientras se juega en otra pantalla. false si no es el caso.
 static bool leave_action() {
     if (!gv.board) return false;
+    if (nv.online) {   // sin preguntar: la partida se queda en el servidor y se puede seguir luego
+        disarm_resign();
+        banner_cb(nullptr);
+        host->guest_leave();
+        ui_online_back_to_list();
+        return true;
+    }
     if (gv.state != GuestState::ENDED && !snap.over && resign_armed != ARM_LEAVE) {   // primer toque: pedir confirmación
         disarm_resign();
         resign_armed = ARM_LEAVE;
@@ -1152,7 +1175,7 @@ static void build_two_panels() {
     }
     mid_strip = mk(scr, PX, 262, PW, 76, 0x000000, 0, 0);
     mid_undo = button(mid_strip, "Deshacer", 0x3F8CE6, 0, 2, 142, 72, [](lv_event_t *e) { on_undo(e); }, nullptr, &lv_font_montserrat_28);
-    mid_slots = button(mid_strip, "Partidas", 0x8E6CD8, 149, 2, 132, 72, [](lv_event_t *e) { on_slots_open(e); }, nullptr, &lv_font_montserrat_28);
+    mid_slots = button(mid_strip, "Partidas", 0x8E6CD8, 149, 2, 132, 72, [](lv_event_t *e) { if (s_net && nv.online) host->net_order(NetOrder::DRAW_ASK); else on_slots_open(e); },nullptr, &lv_font_montserrat_28);
     mid_new = button(mid_strip, "Nueva", 0xF08A24, 288, 2, 104, 72, [](lv_event_t *e) { on_new(e); }, nullptr, &lv_font_montserrat_28);
 }
 
@@ -1167,11 +1190,21 @@ static void rebuild_tray_two() {
 static const char *rival_status(bool his_turn) {
     if (nv.phase == NetPhase::OFF) return "No está";
     if (nv.phase == NetPhase::OPEN) return "Se le espera";
-    if (!nv.linked) return "Se ha cortado";
+    if (!nv.linked) return nv.online ? "" : "Se ha cortado";
+    if (snap.over && nv.ending != NetEnding::NORMAL) return nv.ending == NetEnding::ABSENCE && snap.resigned == (own() == 0 ? 2 : 1) ? "No ha vuelto" : "";
+    if (!snap.over && !nv.rivalHere) return "No está ahora";
     if (snap.over) return snap.resigned == (own() == 0 ? 2 : 1) && !snap.flagFell ? "Se ha rendido" : "";
     return his_turn ? "Está pensando" : "Espera";
 }
 static const char *rival_note() {
+    if (nv.online) {
+        if (gv.state == GuestState::LOST) return "Sin conexión. Vuelvo a llamar...";
+        if (gv.state == GuestState::ENDED) return "La partida ya no está en el servidor";
+        if (nv.watching) return "";
+        if (nv.drawAsker == NetSide::HOST) return "Le has ofrecido tablas. A ver qué dice...";
+        if (nv.drawRefused) return "Prefiere seguir jugando";
+        if (!snap.over && !nv.rivalHere) return nv.held ? "Suspendida. Podéis seguir otro día" : "Se ha cortado. A ver si vuelve...";
+    }
     if (gv.board && gv.state == GuestState::LOST) return "Se ha cortado. Vuelvo a llamar...";
     if (gv.board && gv.state == GuestState::ENDED) return "Ha cerrado la partida";
     if (nv.phase != NetPhase::PLAYING || !nv.linked) return "";
@@ -1183,6 +1216,16 @@ static const char *rival_note() {
 }
 static void show(lv_obj_t *o, bool on) { if (on) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN); }
 
+// Quien mira ve a los dos por igual
+static const char *watched_status(int i, bool his_turn) {
+    if (!snap.over) return !his_turn ? "Espera" : snap.status == ce::ST_CHECK ? "En jaque" : "Está pensando";
+    if (nv.ending == NetEnding::VOID_) return "Anulada";
+    const bool lost = snap.resigned ? snap.resigned == (i == 0 ? 1 : 2) : (i == 0) == snap.whiteToMove;
+    if (!snap.resigned && snap.status != ce::ST_MATE) return "Tablas";
+    if (!lost) return "¡Ha ganado!";
+    return snap.flagFell ? "Sin tiempo" : nv.ending == NetEnding::ABSENCE ? "No ha vuelto" : snap.resigned ? "Se ha rendido" : "Jaque mate";
+}
+
 static void update_two_player() {
     bool wtm = snap.whiteToMove;
     for (int i = 0; i < 2; i++) {
@@ -1190,12 +1233,14 @@ static void update_two_player() {
         lv_label_set_text(side[i].name, pname(i));
         const char *st;
         if (snap.over) {
-            if (snap.resigned) st = snap.resigned == (i == 0 ? 1 : 2) ? (snap.flagFell ? "¡Sin tiempo!" : "Te has rendido") : "¡Has ganado!";
+            if (s_net && nv.ending == NetEnding::VOID_) st = "Anulada";
+            else if (snap.resigned) st = snap.resigned == (i == 0 ? 1 : 2) ? (snap.flagFell ? "¡Sin tiempo!" : s_net && nv.ending == NetEnding::ABSENCE ? "No volviste" : "Te has rendido") : "¡Has ganado!";
             else if (snap.status == ce::ST_MATE) st = (i == 0) == wtm ? "Jaque mate" : "¡Has ganado!";
             else st = "¡Tablas!";
         } else if (mine) st = snap.status == ce::ST_CHECK ? "¡Estás en jaque!" : "¡Tu turno!";
         else st = "Espera";
-        if (s_net && i != own()) st = rival_status(mine);
+        if (s_net && nv.watching) st = watched_status(i, mine);
+        else if (s_net && i != own()) st = rival_status(mine);
         lv_label_set_text(side[i].status, st);
         lv_obj_set_style_text_color(side[i].status, C(mine ? 0xFFD23F : 0xB8B4DD), 0);
         lv_obj_set_style_bg_color(side[i].root, C(mine ? 0x3A3680 : 0x221F47), 0);
@@ -1203,10 +1248,16 @@ static void update_two_player() {
         lv_obj_set_style_border_width(side[i].root, mine ? 6 : 3, 0);
     }
     disarm_resign();
+    const bool web = s_net && nv.online;
+    set_btn_text(mid_new, gv.board ? "Salir" : "Nueva");
+    set_btn_text(mid_slots, web ? "Tablas" : "Partidas");
+    show(mid_undo, !(web && nv.watching));
+    show(mid_slots, !(web && nv.watching));
     for (int i = 0; i < 2; i++) {
         bool rival = s_net && i != own();
-        show(side[i].resign, !rival || (!nv.linked && !gv.board));
-        show(side[i].note, rival && (nv.linked || gv.board));
+        const bool claim = web && rival && nv.canClaim;
+        show(side[i].resign, web ? !nv.watching && (!rival || claim) : !rival || (!nv.linked && !gv.board));
+        show(side[i].note, rival && !claim && (nv.linked || gv.board));
         if (rival) lv_label_set_text(side[i].note, rival_note());
     }
 }
@@ -1471,7 +1522,14 @@ static void build_banner() {
 
 // ── Partida en red: buscar a alguien y las preguntas entre los dos ────────
 static lv_obj_t *wait_title, *wait_msg, *wait_url, *wait_ip, *wait_qr, *wait_btn, *ask_title, *ask_sub;
-static bool ask_join;                       // lo que se pregunta: true, si puede entrar; false, si se le deja deshacer
+static enum { ASK_JOIN, ASK_UNDO, ASK_DRAW } ask_what;   // lo que se pregunta: si puede entrar, si se le deja deshacer o si se aceptan tablas
+static lv_obj_t *net_web_btn;
+static void online_closed() { open_new_dialog(); }
+static void open_online(lv_event_t *) {
+    lv_obj_add_flag(dlg_new, LV_OBJ_FLAG_HIDDEN);
+    ui_online_open(dlg_n1, online_closed);
+    update_buttons();
+}
 
 static void open_find();
 static void paint_find();
@@ -1492,6 +1550,7 @@ static void build_net_group(lv_obj_t *p) {
     lv_label_set_long_mode(net_hint, LV_LABEL_LONG_WRAP);
     net_cfg_btn = button(grp_net, "Configuración", 0x3F8CE6, 38, 470, 296, 64, on_config);
     net_find_btn = button(grp_net, "Buscar partidas", 0x3F8CE6, 38, 470, 330, 64, [](lv_event_t *) { open_find(); });
+    net_web_btn = button(grp_net, "Por Internet", 0x8E6CD8, 380, 470, 270, 64, open_online);
     lv_obj_add_flag(grp_net, LV_OBJ_FLAG_HIDDEN);
 }
 
@@ -1541,7 +1600,8 @@ static void on_wait_btn(lv_event_t *) {
 
 static void on_ask(lv_event_t *e) {
     bool yes = lv_event_get_user_data(e) != nullptr;
-    if (ask_join) { host->net_answer(yes); if (yes) { banner_cb(nullptr); resume_offer = false; } }
+    if (ask_what == ASK_JOIN) { host->net_answer(yes); if (yes) { banner_cb(nullptr); resume_offer = false; } }
+    else if (ask_what == ASK_DRAW) host->net_order(yes ? NetOrder::DRAW_YES : NetOrder::DRAW_NO);
     else host->net_order(yes ? NetOrder::UNDO_YES : NetOrder::UNDO_NO);
 }
 
@@ -1572,11 +1632,13 @@ static void net_paint() {
         if (lv_obj_has_flag(dlg_wait, LV_OBJ_FLAG_HIDDEN)) lv_obj_move_foreground(dlg_wait);
     }
     bool undo = nv.undoAsker == NetSide::GUEST;
-    bool ask = !cfg_open && (nv.asking || undo);
+    bool draw = nv.drawAsker == NetSide::GUEST;
+    bool ask = !cfg_open && (nv.asking || undo || draw);
     if (ask) {
-        ask_join = nv.asking;
-        snprintf(t, sizeof t, ask_join ? "%s quiere jugar" : "%s quiere deshacer", ask_join ? nv.ask : nv.guest);
-        if (!ask_join) strcpy(b, "¿Le dejas retirar su última jugada?");
+        ask_what = nv.asking ? ASK_JOIN : undo ? ASK_UNDO : ASK_DRAW;
+        snprintf(t, sizeof t, nv.asking ? "%s quiere jugar" : undo ? "%s quiere deshacer" : "%s ofrece tablas", nv.asking ? nv.ask : nv.guest);
+        if (ask_what == ASK_UNDO) strcpy(b, "¿Le dejas retirar su última jugada?");
+        else if (ask_what == ASK_DRAW) strcpy(b, "¿La dejáis en empate?");
         else if (nv.phase == NetPhase::PLAYING && strcmp(nv.ask, nv.guest)) snprintf(b, sizeof b, "¿Le dejas seguir la partida de %s?", nv.guest);
         else strcpy(b, nv.fresh ? "¿Empezamos?" : "¿Seguimos la partida?");
         set_text(ask_title, t);
@@ -1724,8 +1786,10 @@ static void paint_call() {
 
 static void guest_changed(const GuestView &g) {
     const bool in = g.board && !gv.board;
+    if (gv.board && !g.board && nv.online && !ui_online_visible()) ui_online_back_to_list();   // el servidor la ha dado por terminada
     gv = g;
     if (in) {   // ya ha empezado: fuera ventanas
+        ui_online_hide();
         close_find();
         show(dlg_new, false);
         show(dlg_slots, false);
@@ -1935,7 +1999,7 @@ static void poll_cb(lv_timer_t *) {
     const bool guest_moved = !(g == gv);
     if (guest_moved) guest_changed(g);
     const NetView n = host->net();
-    const bool net_changed = !(n == nv);
+    bool net_changed = !(n == nv);
     if (net_changed) {
         const NetPhase was = nv.phase;
         nv = n;
@@ -1947,6 +2011,10 @@ static void poll_cb(lv_timer_t *) {
     if (fresh && wait_new && s.game == wait_game) fresh = false;   // aún es la partida anterior (la CPU acabó de mover)
     if (fresh) {
         wait_new = false;
+        if (nv.online) {   // puede haber llegado entre las dos preguntas, y el cartel del final necesita saber cómo ha acabado
+            const NetView m = host->net();
+            if (!(m == nv)) { nv = m; net_changed = true; }
+        }
         if (!have_snap)
             for (int i = 0; i < 64; i++) drop_piece(i, false);  // partida nueva: vaciar el tablero mostrado
         snap = s;
@@ -2036,7 +2104,7 @@ void ui_game_debug_tap(const char *w) {
     else if (!strcmp(w, "back")) on_back(nullptr);
     else if (!strcmp(w, "config")) on_config(nullptr);
     else if (!strcmp(w, "vale") || !strcmp(w, "no")) {
-        if (ask_join) host->net_answer(w[0] == 'v'); else host->net_order(w[0] == 'v' ? NetOrder::UNDO_YES : NetOrder::UNDO_NO);
+        if (ask_what == ASK_JOIN) host->net_answer(w[0] == 'v'); else host->net_order(w[0] == 'v' ? NetOrder::UNDO_YES : NetOrder::UNDO_NO);
     }
     else if (!strcmp(w, "find")) open_find();
     else if (!strcmp(w, "addr")) open_addr(nullptr);

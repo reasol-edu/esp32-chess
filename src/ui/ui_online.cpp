@@ -69,7 +69,8 @@ static lv_obj_t *button(lv_obj_t *p, const char *t, uint32_t col, int x, int y, 
 static void set_text(lv_obj_t *l, const char *t) { if (strcmp(lv_label_get_text(l), t)) lv_label_set_text(l, t); }
 static void show(lv_obj_t *o, bool on) { if (on) lv_obj_remove_flag(o, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN); }
 static void paint();
-static void redo() { sig = 0; paint(); }
+static char addr[SRV_ADDR_LEN];   // leerla es ir a la flash: solo al rehacer la página
+static void redo() { sig = 0; host->address(addr); paint(); }
 
 // ── Textos ────────────────────────────────────────────────────────────────
 static const char *why(SrvFail f) {
@@ -322,14 +323,12 @@ static uint32_t mix(uint32_t h, const char *t) { for (; *t; t++) h = (h ^ (uint8
 
 static void paint() {
     if (lv_obj_has_flag(root, LV_OBJ_FLAG_HIDDEN)) return;
-    char addr[SRV_ADDR_LEN];
     v = host->online_view();
     const bool wifi = ui_config_connected();
     if (wifi != shown_wifi) { shown_wifi = wifi; host->online(wifi); v = host->online_view(); }   // al volver el WiFi, se llama otra vez
     if (v.state != SrvState::LOBBY) page = Page::AUTO;
     if (v.failSeq != fail_seen) { fail_seen = v.failSeq; if (v.state != SrvState::FAILED) say(why(v.fail)); }
     if (toast_at && lv_tick_elaps(toast_at) > 4000) { toast_at = 0; show(lv_obj_get_parent(toast), false); }
-    host->address(addr);
     const bool news = host->online_list(list_seen, *list);
 
     set_text(title, page == Page::NEW ? "Partida nueva" : page == Page::CODE ? "Escribe el código" : v.server[0] ? v.server : "Jugar por Internet");

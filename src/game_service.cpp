@@ -161,10 +161,7 @@ static void srv_put(const char *key, const char *v) {
     p.end();
 }
 
-void GameService::address(char out[SRV_ADDR_LEN]) {   // la preguntan a menudo: de la NVS solo se lee una vez
-    if (!addrRead_) { srv_get("addr", addr_, sizeof addr_); addrRead_ = true; }
-    memcpy(out, addr_, sizeof addr_);
-}
+void GameService::address(char out[SRV_ADDR_LEN]) { srv_get("addr", out, SRV_ADDR_LEN); }
 
 AddrError GameService::set_address(const char *text) {
     SrvAddr a;
@@ -173,7 +170,7 @@ AddrError GameService::set_address(const char *text) {
     if (e == AddrError::OK) srv_addr_text(a, t);
     else if (e != AddrError::EMPTY) return e;
     address(old);
-    if (strcmp(old, t)) { srv_->stop(); srv_put("token", ""); srv_put("addr", t); memcpy(addr_, t, sizeof addr_); }   // la clave era de otro servidor
+    if (strcmp(old, t)) { srv_->stop(); srv_put("token", ""); srv_put("addr", t); }   // la clave era de otro servidor
     return AddrError::OK;
 }
 

@@ -82,8 +82,6 @@ private:
     void guest_task();
     NetGuest *guest_ = nullptr;            // en PSRAM; su tarea no arranca hasta que se busca o se entra en otra pantalla
     SrvClient *srv_ = nullptr;             // lo mismo, para el servidor de Internet
-    char addr_[SRV_ADDR_LEN] = "";         // copia de la dirección guardada
-    bool addrRead_ = false;
     bool guestTask_ = false, srvTask_ = false;   // solo del hilo de la UI
     int wasAway_ = 0;                      // de quién era lo último que se enseñó: 0 de aquí, 1 de otra pantalla, 2 del servidor
     uint32_t guestSeen_ = 0;

@@ -6,6 +6,7 @@
 #ifdef ESP_PLATFORM
 #include <esp_crt_bundle.h>
 #include <esp_heap_caps.h>
+#include <esp_netif.h>
 #include <esp_tls.h>
 #include <lwip/netdb.h>
 #include <lwip/sockets.h>
@@ -82,6 +83,7 @@ bool SrvLink::open(const SrvAddr &a) {
     close();
     fail_ = LinkFail::NONE;
 #ifdef ESP_PLATFORM
+    if (!esp_netif_get_default_netif()) { fail_ = LinkFail::CONNECT; return false; }   // sin red, lwIP puede no haber arrancado, y preguntarle reinicia la placa
     if (a.tls) {
         esp_tls_t *t = nullptr;
         if (!dial_tls(a, t, fd_, fail_)) { fd_ = -1; return false; }

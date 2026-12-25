@@ -9,3 +9,4 @@ docs/manual-site/
 docs/manual/_build.html
 docs/manual/*.pdf
 src/web/page_data.h
+tools/c6/*.bin*

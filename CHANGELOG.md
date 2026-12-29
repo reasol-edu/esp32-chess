@@ -3,6 +3,12 @@
 Todos los cambios relevantes del proyecto. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y las versiones, [SemVer](https://semver.org/lang/es/).
 
+## [Sin publicar]
+
+### Cambiado
+
+- Plataforma de Espressif 55.03.311 (Arduino 3.3.11, ESP-IDF 5.5.5), con correcciones de seguridad de mDNS, Mbed TLS y ESP-IDF. La de mDNS evita que alguien de la misma red pueda reiniciar el aparato.
+
 ## [0.7.0] - 2026-12-29
 
 ### Añadido

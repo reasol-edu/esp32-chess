@@ -14,7 +14,7 @@ import argparse, glob, hashlib, os, signal, struct, subprocess, sys, time, urlli
 import serial
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
-VERSION = "2.12.3"   # la que espera la plataforma de platformio.ini: si cambia una, cambia la otra (y el SHA-256)
+VERSION = "2.12.3"   # la que espera la plataforma de tools/c6/platformio.ini: si cambia una, cambia la otra (y el SHA-256)
 URL = f"https://espressif.github.io/arduino-esp32/hosted/esp32c6-v{VERSION}.bin"
 SHA256 = "12ea6b5e774863cd6c577b57879fff60a1580916db756f29e0d365d71f0cfa0b"
 IMAGEN = os.path.join(AQUI, "c6.bin")

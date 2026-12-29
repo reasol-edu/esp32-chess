@@ -15,7 +15,7 @@
 #include "esp_heap_caps.h"
 #include "esp_timer.h"
 
-static const size_t LINE = 128;  // línea de caché L2 del P4
+static const size_t LINE = CONFIG_CACHE_L2_CACHE_LINE_SIZE;  // línea de caché L2 del P4: la fija la plataforma
 static lv_image_dsc_t lifted_dsc[12], mini_dsc[12], rot_dsc[12];
 static uint8_t *bufs[40];
 static int nbuf;

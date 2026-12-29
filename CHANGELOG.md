@@ -3,6 +3,12 @@
 Todos los cambios relevantes del proyecto. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y las versiones, [SemVer](https://semver.org/lang/es/).
 
+## [Sin publicar]
+
+### Cambiado
+
+- Plataforma de Espressif 55.03.313 (Arduino 3.3.13, ESP-IDF 5.5.6), con las correcciones de seguridad de mDNS, Mbed TLS y ESP-IDF. La caché L2 del P4 pasa de 256 a 128 KB y su línea, de 128 a 64 bytes.
+
 ## [0.7.0] - 2026-12-29
 
 ### Añadido

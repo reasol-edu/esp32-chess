@@ -91,9 +91,9 @@ void setup() {
 
     lv_init();
     lv_tick_set_cb(tick_cb);
-    // Búfer completo en PSRAM, alineado a la línea de caché L2 (128 B) como exige el PPA.
+    // Búfer completo en PSRAM, alineado a la línea de caché L2 como exige el PPA.
     size_t bytes = SCREEN_WIDTH * SCREEN_HEIGHT * 2;
-    fb_lvgl = (uint8_t *)heap_caps_aligned_alloc(128, bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    fb_lvgl = (uint8_t *)heap_caps_aligned_alloc(CONFIG_CACHE_L2_CACHE_LINE_SIZE, bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!fb_lvgl) { Serial.println("sin PSRAM para el búfer LVGL"); while (true) delay(1000); }
     lv_display_t *disp = lv_display_create(SCREEN_WIDTH, SCREEN_HEIGHT);
     lv_display_set_flush_cb(disp, flush_cb);

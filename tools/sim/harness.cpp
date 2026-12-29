@@ -9,6 +9,7 @@
 #include "ui_config.h"
 #include "ui_online.h"
 #include "ppa_fx.h"
+#include "ui_avatar.h"
 
 // ── Stubs del PPA (el simulador escala por software) ──
 void ppa_fx_init() {}
@@ -240,6 +241,30 @@ static void save(const char *path) {
     fclose(f);
 }
 
+// Lámina del manual: los seis animales con sus cinco caras
+static void faces() {
+    static const char *const A[6] = {"Pollito", "Tortuga", "Conejo", "Zorro", "Búho", "Dragón"}, *const F[5] = {"Normal", "Pensando", "Contento", "Triste", "Sorprendido"};
+    lv_obj_t *s = lv_obj_create(nullptr);
+    lv_obj_set_style_bg_color(s, lv_color_hex(0x28285A), 0);
+    auto text = [&](const char *t, int x, int y, int w, const lv_font_t *f, lv_text_align_t al) {
+        lv_obj_t *l = lv_label_create(s);
+        lv_label_set_text(l, t);
+        lv_obj_set_pos(l, x, y); lv_obj_set_width(l, w);
+        lv_obj_set_style_text_font(l, f, 0); lv_obj_set_style_text_color(l, lv_color_white(), 0); lv_obj_set_style_text_align(l, al, 0);
+    };
+    for (int m = 0; m < 5; m++) text(F[m], 165 + m * 164, 8, 194, &lv_font_montserrat_28, LV_TEXT_ALIGN_CENTER);
+    for (int l = 0; l < 6; l++) {
+        text(A[l], 28, 72 + l * 92, 150, &lv_font_montserrat_28, LV_TEXT_ALIGN_LEFT);
+        for (int m = 0; m < 5; m++) {
+            static const Mood M[5] = {Mood::Normal, Mood::Thinking, Mood::Happy, Mood::Sad, Mood::Surprised};
+            Avatar a = avatar_create(s, l, 86);
+            lv_obj_set_pos(a.root, 219 + m * 164, 47 + l * 92);
+            avatar_set_mood(a, M[m]);
+        }
+    }
+    lv_screen_load(s);
+}
+
 int main(int argc, char **argv) {
     std::string scene = argc > 1 ? argv[1] : "start";
     const char *out = argc > 2 ? argv[2] : "out/shot.ppm";
@@ -255,6 +280,7 @@ int main(int argc, char **argv) {
     lv_indev_set_read_cb(ind, touch_read);
     lv_obj_t *scr = lv_obj_create(nullptr);
     lv_screen_load(scr);
+    if (scene == "animales") { faces(); run(300); save(out); return 0; }
     if (scene.rfind("resume", 0) == 0) interrupted(scene.find("two") != std::string::npos);
     ui_config_create(&cfg);
     if (scene.rfind("cfg_net", 0) == 0) { cfg.s.wifiOn = true; strcpy(cfg.s.ssid, "CASA-ANA"); strcpy(cfg.s.pass, "ajedrez123"); cfg.go(); }

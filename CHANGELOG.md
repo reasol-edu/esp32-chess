@@ -9,6 +9,11 @@ y las versiones, [SemVer](https://semver.org/lang/es/).
 
 - `tools/c6/update.py`, para quien programa la placa: actualiza el firmware del ESP32-C6, el chip del WiFi. Es opcional y **peligroso**: el manual explica los riesgos.
 
+### Cambiado
+
+- Los seis animales tienen un dibujo nuevo: el Pollito y el Búho con pico, el Búho y el Zorro con las orejas en punta, la Tortuga con caparazón, el Conejo con hocico y dientes, y el Dragón con cuernos, cresta y colmillos. Las expresiones se distinguen mejor.
+- El manual explica qué significa cada cara, y sus capturas están al día.
+
 ## [0.6.0] - 2026-12-25
 
 ### Añadido

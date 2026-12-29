@@ -1,5 +1,5 @@
 #!/bin/sh
-# uso: tools/sim/shot.sh <escena> [salida.png]   escenas: newgame newgame_black start zorro select mid capture check hint promo win lose black
+# uso: tools/sim/shot.sh <escena> [salida.png]   escenas: animales newgame newgame_black start zorro select mid capture check hint promo win lose black
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd); P=$(cd "$HERE/../.." && pwd)
 LVGL_DIR=${LVGL_DIR:-$P/.pio/libdeps/jc1060p470/lvgl}

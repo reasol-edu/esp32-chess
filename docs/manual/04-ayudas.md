@@ -14,7 +14,7 @@ Toca **Pista** y el aparato te marca en **azul** la pieza que podrías mover y l
 
 ## ¡Cuidado! Pieza en peligro
 
-Con **Avisos: Sí**, después de que el animal mueva, el aparato comprueba si puede **comerte una pieza importante gratis**. Si es así, la mascota se asusta, la pieza amenazada se marca de **naranja** y aparece un aviso:
+Con **Avisos: Sí**, después de que el animal mueva, el aparato comprueba si puede **comerte una pieza importante gratis**. Si es así, la mascota abre mucho los ojos, asustada, la pieza amenazada se marca de **naranja** y aparece un aviso:
 
 ![Aviso de pieza en peligro: la dama de las blancas puede ser comida](img/danger.png)
 

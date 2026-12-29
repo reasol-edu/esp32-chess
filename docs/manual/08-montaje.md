@@ -186,7 +186,7 @@ src/ui/ui_config.cpp       Pantallas de configuración
 src/save_store_nvs.*       Almacén de partidas guardadas en NVS
 src/engine/                Motor de ajedrez adaptado como librería (namespace ce)
 src/ui/ui_game.cpp         Pantalla de juego: tablero, paneles (1 y 2 jugadores), diálogos, teclado de nombres, confeti
-src/ui/ui_avatar.cpp       Mascotas dibujadas con objetos LVGL
+src/ui/ui_avatar.cpp       Mascotas: cada una, un solo objeto que dibuja triángulos, óvalos y arcos en una cuadrícula de 100x100
 src/ui/ppa_fx.cpp          Sprites levantados y miniaturas escalados con el PPA
 src/ui/pieces_data.c       Sprites cburnett 64x64 (generado por tools/gen_pieces.py)
 src/psram_alloc.cpp        Montón de LVGL en PSRAM

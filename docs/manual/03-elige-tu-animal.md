@@ -16,6 +16,17 @@ Cada animal juega de una manera. Los puntitos amarillos de su tarjeta indican lo
 !!! tip "¿Por qué ganar al Pollito no vale tan poco?"
     Porque así se aprende. Empieza por el Pollito o la Tortuga, y cuando les ganes con facilidad, ¡prueba con el Conejo!
 
+## Las caras de tu animal
+
+Mira su cara mientras juegas, porque cambia con la partida:
+
+![Los seis animales con sus cinco caras: normal, pensando, contento, triste y sorprendido](img/animales.png)
+
+- **Pensando:** mira hacia arriba. Está eligiendo su jugada.
+- **Contento:** cierra los ojos. Te ha comido una pieza, te ha dado jaque, te ha dado una pista o ha ganado.
+- **Sorprendido:** abre mucho los ojos. Le has comido una pieza o le has dado jaque, hay una pieza tuya en peligro o la partida acaba en tablas.
+- **Triste:** le has ganado.
+
 ## El animal «se despista»
 
 Los animales más sencillos **se despistan a propósito**: de vez en cuando hacen una jugada cualquiera en lugar de la mejor. Así no son perfectos, y puedes ganar aunque estés aprendiendo. Cuanto más fuerte es el animal, menos se despista. El Búho y el Dragón no se despistan nunca.

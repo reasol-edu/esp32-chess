@@ -39,7 +39,7 @@ Si te arrepientes antes del paso 3, toca otra vez la misma pieza o cualquier otr
 
 ![Una pieza elegida y los puntitos de dónde puede moverse](img/select.png)
 
-La mascota reacciona a lo que pasa: se alegra, se asusta o se sorprende. Debajo de ella ves a quién le **toca** y las **piezas que ya se han comido** unos a otros.
+La mascota reacciona a lo que pasa: cierra los ojos cuando está contenta, mira hacia arriba mientras piensa, abre mucho los ojos si se sorprende y se pone triste si pierde. Debajo de ella ves a quién le **toca** y las **piezas que ya se han comido** unos a otros.
 
 ## Comer piezas
 

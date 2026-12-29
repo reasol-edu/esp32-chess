@@ -37,9 +37,9 @@ Para grabar la placa original: `pio run -e jc1060p470_v1` y `PIO_ENV=jc1060p470_
 
 - **Chip ESP32-P4 rev v3.x** (el de los lotes nuevos): hay que compilar con `board = esp32-p4_r3-evboard`. La variante
   `esp32-p4-evboard` ("ES pre rev.300") es para el silicio antiguo y en un v3 no arranca (pantalla negra, sin puerto USB).
-- **Subir el firmware:** `pio run -t upload` falla con el esptool 5.2 que trae PlatformIO (el stub se cuelga con
+- **Subir el firmware:** `pio run -t upload` fallaba con el esptool 5.2 que traía PlatformIO (el stub se cuelga con
   "Guru Meditation Error"; [FAQ de Espressif](https://github.com/espressif/esp-faq/blob/master/docs/en/development-environment/firmware-update.rst)).
-  Instala `esptool==5.3.dev3` en un venv y usa `ESPTOOL=.../esptool tools/flash.sh`.
+  Instala `esptool==5.3.dev3` en un venv y usa `ESPTOOL=.../esptool tools/flash.sh`. La plataforma actual trae el 5.3.0, con el que no lo hemos probado.
 - **Panel "V2"** (lote 2026, etiqueta V2 en la trasera): otros tiempos, otra secuencia de inicio (`src/jd9165_v2.h`) y reset del
   panel en GPIO0. Es el predeterminado; para el panel antiguo compila con `-DPANEL_JC1060P470_V1`.
   Ajustes que quedan: 52 MHz de reloj de píxel, 750 Mbps por carril y RGB565 (COLMOD 0x55 en la secuencia de inicio).
@@ -49,7 +49,7 @@ Para grabar la placa original: `pio run -e jc1060p470_v1` y `PIO_ENV=jc1060p470_
 ## El WiFi
 
 El ESP32-P4 no tiene WiFi: lo pone un **ESP32-C6** de la placa por SDIO (ESP-Hosted). La placa probada vino con el firmware 2.3.2 en el C6, más
-antiguo que el que espera Arduino 3.3.8 (2.12.3), y aun así funciona. Lo que hay que saber:
+antiguo que el que espera Arduino 3.3.11 (2.12.11), y aun así funciona. Lo que hay que saber:
 
 - Con la 2.3.2, el C6 descarta a menudo el primer intento de conexión (`ASSOC_LEAVE`). `NetService` lo repite.
 - No se puede buscar redes y conectar a la vez: una orden cancela la otra.
@@ -73,7 +73,7 @@ antiguo que el que espera Arduino 3.3.8 (2.12.3), y aun así funciona. Lo que ha
 
 **Antes de empezar:**
 
-- Mira en *Configuración › Acerca de* qué versión tiene el C6. Si ya es la 2.12.3, no hay nada que hacer.
+- Mira en *Configuración › Acerca de* qué versión tiene el C6. Si ya es la 2.12.3, no hay nada que hacer: el programa se queda en ella, que es la probada, aunque la plataforma actual venga preparada para la 2.12.11.
 - La placa tiene que llevar ya el ajedrez. Termina la partida que tengas a medias.
 - Conéctala con un cable bueno, directo al ordenador, y enchufa el ordenador a la corriente para que no se duerma.
 - Necesitas PlatformIO y el entorno de Python con `esptool==5.3.dev3` (ver «La placa: revisiones»). Con el `esptool` 5.2 no funciona.

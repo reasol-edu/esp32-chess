@@ -161,7 +161,8 @@ se da por buena a los 15 s; si se cuelga o se reinicia antes, el cargador vuelve
 14-17 s para escribir 2,2 MB.
 
 Mientras se escribe en la flash, el panel sigue recibiendo fotogramas gracias a `src/dsi_refresh.cpp`: el SDK registra la interrupción que los
-lanza de forma que espera a la flash, y la pantalla parpadeaba en gris. Depende de cómo es ESP-IDF por dentro, así que al cambiar de plataforma
+lanza de forma que espera a la flash, y la pantalla parpadeaba en gris. Medido en una placa v3.2 al escribir 1 MB con `Update`: de 27 a 61 fotogramas por
+segundo, y la pausa más larga entre dos, de 171 a 16,4 ms. Depende de cómo es ESP-IDF por dentro, así que al cambiar de plataforma
 hay que mirar en el puerto serie que al arrancar ponga «refresco protegido al escribir en la flash». Si pone «SIN proteger», dice el motivo.
 
 **La versión de los datos** (`DATA_MODEL_VERSION`, en `include/version.h`) se sube cuando la versión publicada anterior no sabría leer lo que

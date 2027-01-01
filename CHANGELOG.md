@@ -10,6 +10,10 @@ y las versiones, [SemVer](https://semver.org/lang/es/).
 - Plataforma de Espressif 55.03.311 (Arduino 3.3.11, ESP-IDF 5.5.5), con correcciones de seguridad de mDNS, Mbed TLS y ESP-IDF. La de mDNS evita que alguien de la misma red pueda reiniciar el aparato.
 - La actualización reconoce también las raíces nuevas de Let's Encrypt (Root YE, Root YR e ISRG Root X2), la entidad que usa ahora GitHub.
 
+### Corregido
+
+- La pantalla ya no parpadea en gris al escribir en la flash, sobre todo al instalar una versión. La primera actualización desde la 0.7.0 o una anterior todavía puede parpadear, porque la instala el programa antiguo.
+
 ## [0.7.0] - 2026-12-29
 
 ### Añadido

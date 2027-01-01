@@ -155,6 +155,10 @@ Escribe en la otra partición con el WiFi apagado, porque escribir en la flash m
 se da por buena a los 15 s; si se cuelga o se reinicia antes, el cargador vuelve a la anterior. Medido en la placa: 2 s para descargar 1,3 MB y
 14-17 s para escribir 2,2 MB.
 
+Mientras se escribe en la flash, el panel sigue recibiendo fotogramas gracias a `src/dsi_refresh.cpp`: el SDK registra la interrupción que los
+lanza de forma que espera a la flash, y la pantalla parpadeaba en gris. Depende de cómo es ESP-IDF por dentro, así que al cambiar de plataforma
+hay que mirar en el puerto serie que al arrancar ponga «refresco protegido al escribir en la flash». Si pone «SIN proteger», dice el motivo.
+
 **La versión de los datos** (`DATA_MODEL_VERSION`, en `include/version.h`) se sube cuando la versión publicada anterior no sabría leer lo que
 guarda la nueva: partidas, preferencias o ajustes. `test_update` falla si cambia alguno de esos formatos, para no olvidarlo. El número se guarda
 también junto a las partidas, y cuenta el mayor de los dos. Si hace falta convertir datos, hazlo al guardarlos y no al arrancar: así, si el
@@ -168,6 +172,7 @@ comprueba que coinciden y adjunta los binarios y el fichero `…-datos-<n>.txt`.
 
 ```
 src/main.cpp               Arranque: pantalla DSI, táctil, LVGL, PPA y UI
+src/dsi_refresh.*          El panel no parpadea al escribir en la flash
 src/game_service.*         Tarea del motor (núcleo 1) y cola de órdenes
 src/game/                  Lógica de partida (GameCore), niveles, aviso de peligro, modo adaptable y formato de guardado; sin LVGL ni FreeRTOS
 src/net_service.*          Tarea de red (núcleo 0): WiFi por el ESP32-C6, mDNS y ajustes en NVS

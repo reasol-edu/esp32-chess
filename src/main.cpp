@@ -3,6 +3,7 @@
 #include <lvgl.h>
 #include <Arduino_GFX_Library.h>
 #include "touch.h"
+#include "dsi_refresh.h"
 #include "ui_game.h"
 #include "ppa_fx.h"
 #include "game_service.h"
@@ -86,7 +87,9 @@ void setup() {
     Serial.begin(115200);
     touch_init();
     touch_start_task();
+    dsi_refresh_prepare();
     gfx->begin();
+    const char *unprotected = dsi_refresh_end();
     ledcAttach(TFT_BL, 10000, 8);   // apagada hasta apply_settings()
 
     lv_init();
@@ -112,6 +115,8 @@ void setup() {
     apply_settings();
     Serial.printf("LVGL %d.%d.%d PPA=%d sprites_ppa=%d nucleo_ui=%d ram_libre=%u psram_libre=%u\n", LVGL_VERSION_MAJOR, LVGL_VERSION_MINOR, LVGL_VERSION_PATCH, (int)LV_USE_PPA, (int)ppa_fx_active(),
                   (int)xPortGetCoreID(), (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+    if (unprotected) Serial.printf("refresco SIN proteger al escribir en la flash: %s\n", unprotected);
+    else Serial.println("refresco protegido al escribir en la flash");
 }
 
 void loop() {

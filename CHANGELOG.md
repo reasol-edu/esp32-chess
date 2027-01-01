@@ -17,6 +17,8 @@ y las versiones, [SemVer](https://semver.org/lang/es/).
 ### Corregido
 
 - La pantalla ya no parpadea en gris al escribir en la flash, sobre todo al instalar una versión. La primera actualización desde la 0.7.0 o una anterior todavía puede parpadear, porque la instala el programa antiguo.
+- Con la conexión lenta o parada, buscar o descargar una versión podía reiniciar el aparato. Ahora espera y, si pasan 20 s sin recibir nada, avisa de que la descarga se ha cortado.
+- La descarga de versiones ya no agota la memoria interna con la plataforma nueva.
 
 ## [0.7.0] - 2026-12-29
 

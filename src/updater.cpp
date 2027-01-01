@@ -6,6 +6,7 @@
 #include <NetworkClientSecure.h>
 #include <esp_heap_caps.h>
 #include <esp_ota_ops.h>
+#include <lwip/tcp.h>
 #include <mbedtls/sha256.h>
 #include <memory>
 #include <new>
@@ -116,22 +117,43 @@ bool Updater::install(const char *tag) {
 }
 
 // ── Conexión ──────────────────────────────────────────────────────────────
+// Destino de HTTPClient::writeToStream(). Mientras no llega nada, ese bucle no suelta el núcleo (llama aquí con 0 bytes y sigue): con la red
+// lenta, a los 5 s el vigilante reiniciaba la placa. Así que se descansa aquí, y se cuelga si el servidor se queda callado.
+class Sink : public Stream {
+public:
+    NetworkClientSecure *tls = nullptr;
+    int available() override { return 0; }
+    int read() override { return -1; }
+    int peek() override { return -1; }
+    size_t write(uint8_t c) override { return write(&c, 1); }
+    size_t write(const uint8_t *d, size_t n) override {
+        const uint32_t now = millis();
+        if (n || !data_) data_ = now;
+        if (!n && now - data_ > STALL_MS && tls) tls->stop();
+        if (!n || now - rest_ > 50) { delay(1); rest_ = millis(); }
+        return n ? take(d, n) : 0;
+    }
+
+protected:
+    virtual size_t take(const uint8_t *d, size_t n) = 0;
+
+private:
+    static constexpr uint32_t STALL_MS = 20000;
+    uint32_t data_ = 0, rest_ = 0;   // cuándo llegó algo y cuándo se descansó por última vez
+};
+
 // Cuerpo de la respuesta en PSRAM, con tope y terminado en NUL
-class TextSink : public Stream {
+class TextSink : public Sink {
 public:
     static constexpr size_t LIMIT = 512 * 1024;
     TextSink() : b_((char *)heap_caps_malloc(LIMIT + 1, MALLOC_CAP_SPIRAM)) { if (b_) b_[0] = 0; }
     ~TextSink() { heap_caps_free(b_); }
-    size_t write(const uint8_t *d, size_t n) override {
+    size_t take(const uint8_t *d, size_t n) override {
         if (!b_ || n_ + n > LIMIT) return 0;
         memcpy(b_ + n_, d, n);
         b_[n_ += n] = 0;
         return n;
     }
-    size_t write(uint8_t c) override { return write(&c, 1); }
-    int available() override { return 0; }
-    int read() override { return -1; }
-    int peek() override { return -1; }
     const char *text() const { return b_ ? b_ : ""; }
 
 private:
@@ -140,14 +162,14 @@ private:
 };
 
 // La imagen entera en PSRAM. Va calculando la huella y buscando la marca, y corta en cuanto algo no cuadra.
-class ImageSink : public Stream {
+class ImageSink : public Sink {
 public:
     ImageSink(uint32_t size, volatile uint32_t &done) : b_((uint8_t *)heap_caps_malloc(size, MALLOC_CAP_SPIRAM)), size_(size), done_(done) {
         mbedtls_sha256_init(&sha_);
         mbedtls_sha256_starts(&sha_, 0);
     }
     ~ImageSink() { mbedtls_sha256_free(&sha_); heap_caps_free(b_); }
-    size_t write(const uint8_t *d, size_t n) override {
+    size_t take(const uint8_t *d, size_t n) override {
         if (!b_ || n_ + n > size_ || (n_ == 0 && n && d[0] != 0xE9)) { bad_ = true; return 0; }   // 0xE9: cabecera de imagen
         memcpy(b_ + n_, d, n);
         mbedtls_sha256_update(&sha_, d, n);
@@ -155,10 +177,6 @@ public:
         done_ = n_ += n;
         return n;
     }
-    size_t write(uint8_t c) override { return write(&c, 1); }
-    int available() override { return 0; }
-    int read() override { return -1; }
-    int peek() override { return -1; }
     bool ready() const { return b_; }
     bool bad() const { return bad_; }
     uint32_t count() const { return n_; }
@@ -182,6 +200,18 @@ static bool time_ready() {   // sin la hora no se puede comprobar la caducidad d
     return time(nullptr) > (time_t)TIME_OK;
 }
 
+// Lo que GitHub puede mandar sin esperar confirmación. Con los 64 KB de fábrica, las ráfagas agotan la RAM interna que el controlador del C6 y
+// el cifrado necesitan para el DMA (con la plataforma 55.03.311 quedaban 108 B): el WiFi deja de responder o se corta la descarga.
+// lwIP no deja elegirlo por conexión, así que se resta al conectar: después solo repone lo que se va leyendo. Enlazado con -Wl,--wrap.
+static constexpr tcpwnd_size_t WINDOW = 16 * 1024;
+static volatile bool smallWindow;
+extern "C" err_t __real_tcp_connect(struct tcp_pcb *pcb, const ip_addr_t *ip, u16_t port, tcp_connected_fn done);
+extern "C" err_t __wrap_tcp_connect(struct tcp_pcb *pcb, const ip_addr_t *ip, u16_t port, tcp_connected_fn done) {
+    const err_t e = __real_tcp_connect(pcb, ip, port, done);
+    if (e == ERR_OK && smallWindow && pcb->rcv_wnd > WINDOW) pcb->rcv_wnd = pcb->rcv_ann_wnd = WINDOW;
+    return e;
+}
+
 struct Fetch {
     NetworkClientSecure tls;             // antes que http: se destruye después
     HTTPClient http;
@@ -202,12 +232,15 @@ struct Fetch {
             http.collectHeaders(hdr, 1);
             if (!http.begin(tls, url)) return -101;
             http.addHeader("Accept", accept);
+            smallWindow = true;
             int code = http.GET();
+            smallWindow = false;
             if (code < 300 || code > 399 || code == 304) return code;
             url = http.header("Location");
         }
         return -102;
     }
+    int save(Sink &to) { to.tls = &tls; return http.writeToStream(&to); }
 };
 
 // ── Consulta ──────────────────────────────────────────────────────────────
@@ -219,7 +252,7 @@ bool Updater::fetch_list(FwReleaseList &out) {
         TextSink body;
         uint32_t t0 = millis();
         int code = f->get(RELEASES_URL, "application/vnd.github+json");
-        int got = code == 200 ? f->http.writeToStream(&body) : 0;
+        int got = code == 200 ? f->save(body) : 0;
         char why[80] = "";
         if (code < 0) f->tls.lastError(why, sizeof why);
         Serial.printf("[upd] consulta: HTTP %d, %d B en %lu ms, ram_libre=%u %s\n", code, got, (unsigned long)(millis() - t0), (unsigned)free_ram(), why);
@@ -276,7 +309,7 @@ void Updater::do_install() {
         auto f = std::make_unique<Fetch>();
         uint32_t t0 = millis();
         int code = f->get(r.url, "application/octet-stream");
-        if (code == 200) f->http.writeToStream(&img);
+        if (code == 200) f->save(img);
         Serial.printf("[upd] %s: HTTP %d, %u de %u B en %lu ms, ram_libre=%u\n", r.tag, code, (unsigned)img.count(), (unsigned)r.size, (unsigned long)(millis() - t0), (unsigned)free_ram());
         if (code != 200) { fail("No se ha podido descargar (%d). Prueba otra vez", code); return; }
     }

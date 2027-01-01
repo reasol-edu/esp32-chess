@@ -160,6 +160,11 @@ Escribe en la otra partición con el WiFi apagado, porque escribir en la flash m
 se da por buena a los 15 s; si se cuelga o se reinicia antes, el cargador vuelve a la anterior. Medido en la placa: 2 s para descargar 1,3 MB y
 14-17 s para escribir 2,2 MB.
 
+La descarga se pide con una ventana TCP de 16 KB (`__wrap_tcp_connect`, en `src/updater.cpp`). Con la plataforma 55.03.311, el controlador del C6
+reserva al encenderse unos 170 KB de RAM interna, y con la ventana de fábrica (64 KB) las ráfagas agotaban el resto: la descarga se cortaba o el C6
+dejaba de responder. Con 16 KB, la imagen tarda unos 4 s y en ocho descargas seguidas no quedaron menos de 20 KB libres para el DMA. Mídelo otra vez
+si cambias de plataforma o añades algo que gaste RAM interna.
+
 Mientras se escribe en la flash, el panel sigue recibiendo fotogramas gracias a `src/dsi_refresh.cpp`: el SDK registra la interrupción que los
 lanza de forma que espera a la flash, y la pantalla parpadeaba en gris. Medido en una placa v3.2 al escribir 1 MB con `Update`: de 27 a 61 fotogramas por
 segundo, y la pausa más larga entre dos, de 171 a 16,4 ms. Depende de cómo es ESP-IDF por dentro, así que al cambiar de plataforma

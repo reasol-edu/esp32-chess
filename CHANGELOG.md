@@ -3,11 +3,13 @@
 Todos los cambios relevantes del proyecto. El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/)
 y las versiones, [SemVer](https://semver.org/lang/es/).
 
-## [Sin publicar]
+## [0.8.0] - 2027-01-01
+
+Probada en una placa actual (chip v3.2). Quedan tres cosas sin probar: la placa original, para la que solo se ha comprobado que compila; una partida *Por Internet* con HTTPS sobre la plataforma nueva, y el arreglo del parpadeo junto con el último cambio de la memoria del WiFi.
 
 ### Añadido
 
-- Página [¿Qué placa tengo?](https://reasol-edu.github.io/esp32-chess/instalar/) en el manual: identifica la placa por USB desde el navegador e instala la última versión publicada, desde cero o conservando las partidas. Aún sin probar en la placa.
+- Página [¿Qué placa tengo?](https://reasol-edu.github.io/esp32-chess/instalar/) en el manual: identifica la placa por USB desde el navegador e instala la última versión publicada, desde cero o conservando las partidas. Aún sin probar con una placa de verdad.
 
 ### Cambiado
 

@@ -28,5 +28,7 @@ Este proyecto se publica bajo **GPL v3** y se apoya en el trabajo de otras perso
   controlador de referencia del fabricante.
 - La inicialización de pantalla, táctil y PPA procede del proyecto del autor
   [deye-monitor](https://github.com/lrlopez/deye-monitor).
+- [esptool-js](https://github.com/espressif/esptool-js) 0.8.1 de Espressif (Apache-2.0): instalación por USB desde el navegador. Está en
+  `docs/manual/instalar/vendor/`, con su licencia. La página procede también de deye-monitor.
 - La documentación se genera con [MkDocs Material](https://squidfunk.github.io/mkdocs-material/), [pandoc](https://pandoc.org)
   y [Paged.js](https://pagedjs.org).

@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>¿Qué placa tengo? · Ajedrez de los animales</title>
+<link rel="icon" href="../assets/favicon.svg">
+<link rel="stylesheet" href="instalar.css">
+</head>
+<body>
+<header><a href="../index.html">Manual del ajedrez de los animales</a></header>
+<main>
+  <h1>¿Qué placa tengo?</h1>
+  <p>Para personas adultas. Conecta la placa al ordenador por USB y esta página te dice qué modelo es y puede instalarle el ajedrez. Funciona en Chrome, Edge y Firefox 151 o posterior, en un ordenador.</p>
+  <p>Identificarla solo lee: no graba ni borra nada hasta que tú lo confirmes. Los datos no salen de tu navegador. La placa se reinicia al terminar, así que acaba antes la partida que tengas a medias.</p>
+
+  <button id="conectar" class="principal">Identificar mi placa</button>
+  <p id="estado" role="status" data-tipo="info"></p>
+  <progress id="avance" hidden></progress>
+
+  <section id="resultado" tabindex="-1" hidden>
+    <h2 id="r-nombre"></h2>
+    <p id="r-detalle"></p>
+    <p id="r-porque"></p>
+    <p id="r-comprobar"></p>
+    <p>Otras placas llevan el mismo chip y, con el programa equivocado, la pantalla no funciona.</p>
+    <div id="instalacion" hidden>
+      <h3>Instalar el ajedrez <span id="i-version"></span></h3>
+      <fieldset id="i-modo">
+        <legend>¿Qué quieres hacer?</legend>
+        <label><input type="radio" name="modo" value="actualizar"> <span><strong>Actualizar.</strong> Conserva las partidas y los ajustes. La placa ya debe tener el ajedrez, en la versión 0.2.0 o posterior.</span></label>
+        <label><input type="radio" name="modo" value="cero"> <span><strong>Instalar desde cero.</strong> Borra todo lo que haya en la placa, también las partidas, los ajustes y el WiFi. Para placas nuevas.</span></label>
+      </fieldset>
+      <label><input type="checkbox" id="i-confirmo"> <span>He comprobado que mi placa es una <strong id="i-placa"></strong>.</span></label>
+      <button id="instalar" class="principal" disabled>Instalar</button>
+    </div>
+    <p id="sin-instalacion" hidden>Ahora mismo no se puede instalar desde esta página: no están publicados los ficheros de esta placa.</p>
+    <details><summary>Instalarlo de otra forma</summary>
+      <p>Si la placa ya tiene el ajedrez y WiFi, actualízala desde la propia pantalla, en <a href="../10-configuracion.html#versiones">Configuración › Versiones</a>.</p>
+      <p>Si es nueva, descarga <code id="r-fichero"></code> de la <a href="https://github.com/reasol-edu/esp32-chess/releases/latest">última versión</a> y grábalo con esptool, o compila con PlatformIO el entorno <code id="r-entorno"></code>.</p>
+      <p>Los pasos completos están en <a href="../08-montaje.html#grabar-el-firmware-ya-compilado">Montar y programar el aparato</a>.</p>
+    </details>
+  </section>
+
+  <h2>Placas compatibles</h2>
+  <p>Las dos son la Guition JC1060P470, de 7 pulgadas y 1024 × 600. El programa de una no arranca en la otra.</p>
+  <table>
+    <thead><tr><th>Placa</th><th>Chip</th><th>Panel</th></tr></thead>
+    <tbody>
+      <tr><td><button class="enlace" data-env="jc1060p470">Placa actual (lote 2026)</button></td><td>ESP32-P4 revisión 3</td><td>«V2» en la etiqueta de la trasera</td></tr>
+      <tr><td><button class="enlace" data-env="jc1060p470_v1">Placa original</button></td><td>ESP32-P4 anterior a la revisión 3</td><td>Antiguo, sin «V2»</td></tr>
+    </tbody>
+  </table>
+
+  <details><summary>Detalles técnicos</summary><pre id="registro"></pre></details>
+  <noscript>Esta página necesita JavaScript.</noscript>
+</main>
+<footer>Usa <a href="https://github.com/espressif/esptool-js">esptool-js</a> de Espressif (<a href="vendor/LICENSE-esptool-js.txt">licencia Apache 2.0</a>).</footer>
+<script type="module" src="instalar.js"></script>
+</body>
+</html>

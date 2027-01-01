@@ -5,6 +5,10 @@ y las versiones, [SemVer](https://semver.org/lang/es/).
 
 ## [Sin publicar]
 
+### Añadido
+
+- Página [¿Qué placa tengo?](https://reasol-edu.github.io/esp32-chess/instalar/) en el manual: identifica la placa por USB desde el navegador e instala la última versión publicada, desde cero o conservando las partidas. Aún sin probar en la placa.
+
 ### Cambiado
 
 - Plataforma de Espressif 55.03.311 (Arduino 3.3.11, ESP-IDF 5.5.5), con correcciones de seguridad de mDNS, Mbed TLS y ESP-IDF. La de mDNS evita que alguien de la misma red pueda reiniciar el aparato.

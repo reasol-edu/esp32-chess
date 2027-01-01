@@ -1,0 +1,38 @@
+/* Colores de ../assets/theme.css. El naranja no da contraste con texto blanco: los botones y la cabecera van en azul. */
+:root { color-scheme: light dark; --fondo: #fff; --tinta: #1b1b3a; --boton: #2a2a5e; --acento: #e08a00; --suave: #fff6e5; --borde: #f2d9a6; --enlace: #2a2a5e; }
+@media (prefers-color-scheme: dark) {
+  :root { --fondo: #14142a; --tinta: #ececf6; --boton: #4a4a9c; --suave: #22223f; --borde: #4b4468; --enlace: #ffc35c; }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--fondo); color: var(--tinta); font: 1rem/1.55 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+header { background: #2a2a5e; border-bottom: 4px solid var(--acento); padding: .8rem 1rem; }
+header a { color: #fff; text-decoration: none; font-weight: 600; }
+main, footer { max-width: 46rem; margin: 0 auto; padding: 1rem; }
+footer { font-size: .85rem; }
+h1, h2, h3 { line-height: 1.2; }
+h2 { margin-top: 2rem; }
+a, .enlace { color: var(--enlace); }
+button { font: inherit; color: inherit; cursor: pointer; background: var(--suave); border: 1px solid var(--borde); border-radius: .4rem; padding: .5rem .9rem; }
+button:disabled { opacity: .55; cursor: not-allowed; }
+.principal { background: var(--boton); border-color: var(--boton); color: #fff; font-weight: 600; font-size: 1.1rem; padding: .7rem 1.3rem; }
+.enlace { background: none; border: 0; padding: 0; text-align: left; text-decoration: underline; }
+:focus-visible { outline: 3px solid var(--acento); outline-offset: 2px; }
+#estado:not(:empty) { border-left: 4px solid var(--boton); background: var(--suave); padding: .6rem .8rem; }
+#estado[data-tipo="bien"] { border-color: #2da44e; }
+#estado[data-tipo="aviso"] { border-color: var(--acento); }
+#estado[data-tipo="error"] { border-color: #da3633; }
+progress { width: 100%; accent-color: var(--acento); }
+#resultado { border: 1px solid var(--borde); border-radius: .5rem; padding: 0 1.2rem 1rem; margin-top: 1.5rem; }
+#resultado h2 { margin-top: 1.2rem; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; vertical-align: top; padding: .45rem .5rem; border-bottom: 1px solid var(--borde); }
+code, pre { background: var(--suave); border-radius: .25rem; font-size: .9em; overflow-wrap: anywhere; }
+code { padding: .1em .3em; }
+pre { padding: .7rem; white-space: pre-wrap; }
+details { margin-top: 2rem; }
+fieldset { border: 1px solid var(--borde); border-radius: .4rem; margin: 1rem 0; }
+label { display: flex; align-items: baseline; gap: .5rem; margin: .5rem 0; }
+#instalar { margin-top: .6rem; }
+#instalar.peligro { background: #b42318; border-color: #b42318; }
+#resultado details { margin-top: 1.2rem; }

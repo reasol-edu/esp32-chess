@@ -55,6 +55,7 @@ conexión a internet. Usa **LVGL 9.6** con la unidad de dibujo **PPA** del ESP32
 | Niñas y niños: cómo se juega | [Manual](https://reasol-edu.github.io/esp32-chess/) |
 | Familias y docentes: niveles, datos, uso en el aula | [Para familias y docentes](https://reasol-edu.github.io/esp32-chess/07-familias-y-docentes.html) |
 | Quien monte o programe el aparato | [Anexo técnico](https://reasol-edu.github.io/esp32-chess/08-montaje.html) |
+| Saber qué placa tienes e instalar el ajedrez por USB, desde el navegador | [¿Qué placa tengo?](https://reasol-edu.github.io/esp32-chess/instalar/) |
 | Descargar el manual en PDF | [esp32-chess-manual.pdf](https://reasol-edu.github.io/esp32-chess/esp32-chess-manual.pdf) |
 
 El manual está escrito en Markdown en [`docs/manual/`](docs/manual/). Una GitHub Action

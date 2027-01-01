@@ -5,7 +5,10 @@ Este anexo es para **personas adultas** que quieran fabricar el aparato o modifi
 ## Qué necesitas
 
 - Una placa **Guition JC1060P470** (ESP32-P4, pantalla táctil de 7" a 1024×600).
-- Un cable USB-C para conectarla al ordenador.
+- Un cable USB-C **de datos** para conectarla al ordenador: algunos solo cargan.
+
+Con eso basta para [instalar el ajedrez desde el navegador](#opcion-a-desde-el-navegador-sin-instalar-nada). Para compilarlo hacen falta también:
+
 - [PlatformIO](https://platformio.org) (en macOS suele estar en `~/.platformio/penv/bin/pio`).
 - Un entorno de Python para instalar una versión concreta de `esptool` (ver más abajo).
 
@@ -25,6 +28,8 @@ Al arrancar, el monitor serie debe mostrar `[PPA] 24 sprites generados con SRM e
 Si el PPA falla, la UI escala por software y lo indica (`sprites_ppa=0`). Cada jugada de la CPU registra su tiempo (`[chess] CPU nivel N: X ms`).
 
 ## La placa: revisiones
+
+Si no sabes cuál tienes, conéctala por USB y abre [¿Qué placa tengo?](https://reasol-edu.github.io/esp32-chess/instalar/): lo dice por el chip, sin grabar nada.
 
 | | Placa actual (lote 2026) | Placa original |
 |---|---|---|
@@ -168,6 +173,18 @@ cargador vuelve atrás, la versión anterior aún los entiende.
 `make screenshots` (algunas enseñan la versión) y, si ha cambiado la página, `make screenshots-web`, y sube la etiqueta `v<versión>`. La Action
 comprueba que coinciden y adjunta los binarios y el fichero `…-datos-<n>.txt`. No cambies esos nombres: los aparatos los buscan.
 
+## La página de instalación
+
+`docs/manual/instalar/` es una página aparte de MkDocs, que la copia tal cual a la web. Habla con la placa por *Web Serial* con esptool-js, incluido
+en `vendor/`. La lógica está en `placas.mjs` y se prueba con `node --test tools/instalar/placas.test.mjs`.
+
+El firmware no está en el repositorio: `docs.yml` descarga la última versión publicada y `tools/instalar/publicar.py` la comprueba, la trocea y la deja
+en `instalar/firmware/`. Al publicar una versión, `firmware.yml` vuelve a lanzar `docs.yml` para renovarla. Sin esos ficheros, como en
+`make docs-serve`, la página solo identifica la placa.
+
+Para actualizar sin borrar exige lo mismo que el propio aparato: la marca `#ajedrez-fw` de la misma placa y una versión de los datos que no sea
+mayor que la publicada. No puede mirar el número que se guarda junto a las partidas.
+
 ## Estructura
 
 ```
@@ -185,6 +202,7 @@ src/online/                Cliente para jugar por Internet: direcciones, HTTP y 
 src/ui/ui_online.cpp       Pantallas de Internet: entrar, lista de partidas, crear, código
 tools/net/guest.sh         El cliente net_guest en la terminal, para probar con una sola placa
 tools/c6/                  Actualización del firmware del ESP32-C6 (peligroso: ver «El WiFi»)
+tools/instalar/            Firmware y tests de la página de instalación (docs/manual/instalar/)
 web/index.html             La página (scripts/embed_web.py la comprime al compilar)
 src/config/                Ajustes, PIN, IP y lista de redes: lógica pura, sin LVGL ni WiFi
 src/ui/ui_config.cpp       Pantallas de configuración
@@ -243,16 +261,19 @@ Hay dos formas de grabarlo, con la placa conectada por USB al conector que sirve
 
 ### Opción A: desde el navegador (sin instalar nada)
 
-Con [esptool-js](https://espressif.github.io/esptool-js/), la herramienta web de Espressif:
+No hay que descargar ningún fichero. Hace falta un ordenador con **Chrome, Edge o Firefox 151 o posterior** (Safari no sirve).
 
-1. Abre <https://espressif.github.io/esptool-js/> en **Google Chrome o Microsoft Edge** (usan *Web Serial*; **Safari y Firefox no funcionan**).
-2. Pulsa **Connect** y elige el puerto de la placa en la ventana del navegador.
-3. En *Program*, pon la dirección `0x0` y elige el fichero `…-completo.bin` (o `0x10000` y el `…-app.bin` para solo actualizar).
-4. Deja la velocidad en `921600` (o baja a `460800` si falla) y pulsa **Program**.
-5. Al acabar, pulsa **Reset** o desenchufa y vuelve a enchufar la placa.
+1. Conecta la placa y abre [¿Qué placa tengo?](https://reasol-edu.github.io/esp32-chess/instalar/).
+2. Pulsa **Identificar mi placa** y elige el puerto. Este paso solo lee.
+3. Elige qué quieres hacer:
+    - **Actualizar** conserva las partidas y los ajustes. La placa ya debe tener el ajedrez, en la versión 0.2.0 o posterior.
+    - **Instalar desde cero** borra **todo** lo que haya en la placa. Es la opción para una placa nueva.
+4. Comprueba que el modelo coincide con tu placa, confírmalo y pulsa el botón. No desconectes la placa ni cierres la página hasta que termine.
+
+La página instala la última versión publicada y comprueba lo que ha grabado. Si se interrumpe, desconecta la placa, vuelve a conectarla y repite.
 
 !!! warning "Sin probar con esta placa"
-    La herramienta web de Espressif declara soporte para el ESP32-P4 y, desde su versión 0.7.0, corrige un fallo con las revisiones v3.1 y v3.2 del chip. Pero **no la he probado** con esta placa: la grabación que sí he verificado es la de la opción B. Si la web falla, usa la B.
+    Aún **no hemos grabado el ajedrez** con esta página: la grabación que sí está verificada es la de la opción B. Si la web falla, usa la B.
 
 ### Opción B: desde la línea de comandos (Windows, macOS y Linux)
 

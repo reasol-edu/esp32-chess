@@ -10,13 +10,17 @@ on:
       - "docs/**"
       - "CHANGELOG.md"
       - "Makefile"
+      - "partitions.csv"
+      - "tools/instalar/**"
       - ".github/workflows/docs.yml"
   pull_request:
     paths:
       - "docs/**"
       - "CHANGELOG.md"
       - "Makefile"
-  workflow_dispatch:
+      - "partitions.csv"
+      - "tools/instalar/**"
+  workflow_dispatch:   # también lo lanza firmware.yml al publicar una versión
 
 permissions:
   contents: read
@@ -39,6 +43,9 @@ jobs:
         with:
           python-version: "3.x"
 
+      - name: Tests de la página «¿Qué placa tengo?»
+        run: node --test tools/instalar/placas.test.mjs
+
       - name: Instalar pandoc
         run: sudo apt-get update && sudo apt-get install -y pandoc
 
@@ -59,6 +66,18 @@ jobs:
         with:
           name: esp32-chess-docs
           path: docs/manual/esp32-chess-manual.pdf
+
+      # Lo que instala la página «¿Qué placa tengo?»: la última versión publicada. El navegador no puede descargarla de la release
+      # (GitHub no lo permite desde otra web), así que va en la propia web. Si falla, la página solo identifica la placa.
+      - name: Añadir el firmware para instalar por USB
+        if: github.ref == 'refs/heads/main'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=$(gh release view --json tagName --jq .tagName)
+          gh release download "$TAG" --pattern 'esp32-chess-*-completo.bin' --pattern 'SHA256SUMS*' --dir "$RUNNER_TEMP/release"
+          python3 tools/instalar/publicar.py "$TAG" "$RUNNER_TEMP/release" docs/manual-site/instalar/firmware
 
       - name: Subir artefacto de Pages
         if: github.event_name != 'pull_request'

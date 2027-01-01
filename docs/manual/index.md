@@ -26,4 +26,4 @@ Este es un **ajedrez con pantalla táctil** hecho para que lo pasen bien los peq
 | Ser madre, padre o docente | [Para familias y docentes](07-familias-y-docentes.md) |
 
 !!! note "¿Eres una persona adulta?"
-    Hay un capítulo pensado para ti: [Para familias y docentes](07-familias-y-docentes.md) explica cómo juega cada nivel, qué datos guarda el aparato (muy pocos, y solo dentro de él) y cómo usarlo en el aula. Si quieres montar o programar el aparato, mira el [anexo técnico](08-montaje.md).
+    Hay un capítulo pensado para ti: [Para familias y docentes](07-familias-y-docentes.md) explica cómo juega cada nivel, qué datos guarda el aparato (muy pocos, y solo dentro de él) y cómo usarlo en el aula. Si tienes la placa y quieres ponerle el ajedrez, la página [¿Qué placa tengo?](https://reasol-edu.github.io/esp32-chess/instalar/) lo instala desde el navegador. Si quieres montar o programar el aparato, mira el [anexo técnico](08-montaje.md).
